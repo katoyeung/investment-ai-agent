@@ -1,0 +1,205 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: timescale/timescaledb:pg16
+    container_name: investment-ai-postgres
+    environment:
+      POSTGRES_DB: investment_ai
+      POSTGRES_USER: investment_user
+      POSTGRES_PASSWORD: investment_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U investment_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: investment-ai-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # NestJS Services
+  data-ingestion:
+    build:
+      context: ./apps/data-ingestion
+      dockerfile: Dockerfile
+    container_name: investment-ai-data-ingestion
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://investment_user:investment_password@postgres:5432/investment_ai
+      REDIS_URL: redis://redis:6379
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    volumes:
+      - ./apps/data-ingestion/src:/app/src
+    restart: unless-stopped
+
+  market-data:
+    build:
+      context: ./apps/market-data
+      dockerfile: Dockerfile
+    container_name: investment-ai-market-data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://investment_user:investment_password@postgres:5432/investment_ai
+      REDIS_URL: redis://redis:6379
+      PORT: 3002
+    ports:
+      - "3002:3002"
+    volumes:
+      - ./apps/market-data/src:/app/src
+    restart: unless-stopped
+
+  analysis:
+    build:
+      context: ./apps/analysis
+      dockerfile: Dockerfile
+    container_name: investment-ai-analysis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://investment_user:investment_password@postgres:5432/investment_ai
+      REDIS_URL: redis://redis:6379
+      PORT: 3003
+    ports:
+      - "3003:3003"
+    volumes:
+      - ./apps/analysis/src:/app/src
+    restart: unless-stopped
+
+  risk-engine:
+    build:
+      context: ./apps/risk-engine
+      dockerfile: Dockerfile
+    container_name: investment-ai-risk-engine
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://investment_user:investment_password@postgres:5432/investment_ai
+      REDIS_URL: redis://redis:6379
+      PORT: 3004
+    ports:
+      - "3004:3004"
+    volumes:
+      - ./apps/risk-engine/src:/app/src
+    restart: unless-stopped
+
+  backtesting:
+    build:
+      context: ./apps/backtesting
+      dockerfile: Dockerfile
+    container_name: investment-ai-backtesting
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://investment_user:investment_password@postgres:5432/investment_ai
+      REDIS_URL: redis://redis:6379
+      PORT: 3005
+    ports:
+      - "3005:3005"
+    volumes:
+      - ./apps/backtesting/src:/app/src
+    restart: unless-stopped
+
+  notification:
+    build:
+      context: ./apps/notification
+      dockerfile: Dockerfile
+    container_name: investment-ai-notification
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://investment_user:investment_password@postgres:5432/investment_ai
+      REDIS_URL: redis://redis:6379
+      PORT: 3006
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+    ports:
+      - "3006:3006"
+    volumes:
+      - ./apps/notification/src:/app/src
+    restart: unless-stopped
+
+  portfolio:
+    build:
+      context: ./apps/portfolio
+      dockerfile: Dockerfile
+    container_name: investment-ai-portfolio
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://investment_user:investment_password@postgres:5432/investment_ai
+      REDIS_URL: redis://redis:6379
+      PORT: 3007
+    ports:
+      - "3007:3007"
+    volumes:
+      - ./apps/portfolio/src:/app/src
+    restart: unless-stopped
+
+  # Next.js Dashboard
+  dashboard:
+    build:
+      context: ./apps/dashboard
+      dockerfile: Dockerfile
+    container_name: investment-ai-dashboard
+    depends_on:
+      - portfolio
+      - analysis
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://portfolio:3007
+      NEXT_PUBLIC_WS_URL: ws://market-data:3002
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./apps/dashboard/src:/app/src
+      - ./apps/dashboard/public:/app/public
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:

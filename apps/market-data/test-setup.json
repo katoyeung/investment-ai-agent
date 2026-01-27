@@ -1,0 +1,257 @@
+# Market Data Queue Test Guide
+
+## Prerequisites
+
+1. **Ensure Services are Running:**
+   ```bash
+   # Start all services
+   cd /workspace/investment-ai-agent
+   docker-compose up -d
+
+   # Or restart individual services
+   npm run dev:market-data
+   npm run dev:portfolio
+   ```
+
+2. **Verify Redis is Running:**
+   ```bash
+   docker ps | grep redis
+   # Should show Redis container running
+   ```
+
+## Test Files
+
+### 1. Unit Tests
+**File:** `test/market-data-queue.unit-spec.ts`
+
+Tests individual components in isolation:
+- Queue service methods
+- Processor error classification
+- Priority and interval calculations
+
+**Run:**
+```bash
+cd apps/market-data
+npm run test unit
+```
+
+### 2. E2E Integration Tests
+**File:** `test/market-data-queue.e2e-spec.ts`
+
+Tests complete flow with real Redis:
+- Job creation and processing
+- Data caching verification
+- Monitoring list updates
+- Error handling and retries
+
+**Run:**
+```bash
+cd apps/market-data
+npm run test e2e
+```
+
+### 3. Manual Integration Test
+**File:** `test/test-queue-flow.js`
+
+Interactive test script that:
+- Creates real queue jobs
+- Monitors job progress
+- Verifies cached data
+- Checks monitoring list
+- Displays health metrics
+
+**Run:**
+```bash
+cd apps/market-data
+node test/test-queue-flow.js
+```
+
+## Test Coverage
+
+### ✅ Queue Service Tests
+- [x] Add fetch-quote job to queue
+- [x] Add batch fetch job to queue
+- [x] Get queue statistics
+- [x] Get job state/status
+- [x] Clean old jobs
+- [x] Retry failed job
+
+### ✅ Processor Tests
+- [x] Process fetch-quote job successfully
+- [x] Process batch fetch job
+- [x] Handle non-retryable errors (symbol not found, auth errors)
+- [x] Handle retryable errors (timeout, 503, 429)
+- [x] Add symbol to monitoring list
+- [x] Verify data cached in quotes table
+
+### ✅ Integration Flow Tests
+- [x] Position creation triggers queue job
+- [x] Job processing completes within timeout
+- [x] Data available in cache after job
+- [x] Monitoring list updated
+- [x] Queue metrics tracked correctly
+
+## Expected Results
+
+### Successful Test Output:
+```
+🧪 MARKET DATA QUEUE INTEGRATION TEST
+
+============================================================
+
+📊 Test 1: Initial Queue Stats
+   Waiting: 0
+   Active: 0
+   Completed: 145
+   Failed: 3
+
+📥 Test 2: Add Fetch Quote Job
+   Symbol: BTCUSDT
+   ✅ Job added successfully
+   Job ID: 123
+
+🔍 Test 3: Monitor Job Status
+   Attempt 1/30: State=waiting, Progress=0%
+   Attempt 2/30: State=active, Progress=50%
+   Attempt 3/30: State=active, Progress=90%
+   Attempt 4/30: State=completed, Progress=100%
+   ✅ Job completed successfully!
+
+💾 Test 4: Verify Cached Data
+   ✅ Quote data available
+   Price: 46234.50
+   Timestamp: 2025-01-20T14:30:15Z
+
+📋 Test 5: Check Monitoring List
+   ✅ Symbol found in monitoring list
+   Asset Type: CRYPTO
+   Priority: 100
+   Update Interval: 5s
+   Last Fetched: 2025-01-20T14:30:15Z
+
+📊 Test 6: Final Queue Stats
+   Waiting: 0
+   Active: 0
+   Completed: 146 (+1 new job)
+   Failed: 3
+
+🏥 Test 7: Health Check
+   ✅ Service is healthy
+   Status: ok
+   Cache Size: 150
+   Active Symbols: 150
+   Queue Waiting: 0
+   Queue Active: 0
+
+============================================================
+✅ ALL TESTS PASSED!
+============================================================
+
+📝 Summary:
+   • Job queued and processed successfully
+   • Data cached and available via API
+   • Monitoring list updated
+   • Queue metrics tracked
+
+🎉 Queue-based async processing is working!
+```
+
+## Troubleshooting
+
+### Test Fails: "Cannot connect to Redis"
+```bash
+# Check Redis is running
+docker ps | grep redis
+
+# Start Redis if not running
+docker-compose up -d redis
+
+# Check Redis logs
+docker logs redis
+```
+
+### Test Fails: "Job timeout"
+```bash
+# Check market-data service logs
+docker logs market-data
+
+# Verify Binance API is accessible
+curl https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT
+
+# Check if job processor is running
+curl http://localhost:3008/api/market-data/queue/stats
+```
+
+### Test Fails: "Symbol not found"
+```bash
+# Try with a different symbol
+# Test symbols: BTCUSDT, ETHUSDT, BNBUSDT
+```
+
+### Test Fails: "Database connection"
+```bash
+# Check PostgreSQL is running
+docker ps | grep postgres
+
+# Verify DATABASE_URL is set
+docker exec market-data env | grep DATABASE_URL
+```
+
+## Test Cleanup
+
+After running tests, clean up test data:
+```bash
+# Clear queue
+curl -X POST http://localhost:3008/api/market-data/queue/clean
+
+# Remove test monitoring entries
+psql -c "DELETE FROM market_data_monitoring_list WHERE symbol LIKE 'TEST-%';"
+
+# Remove test cached quotes
+psql -c "DELETE FROM quotes WHERE instrument_id IN (SELECT id FROM instruments WHERE symbol LIKE 'TEST-%');"
+```
+
+## Manual API Testing
+
+### Add Job Manually
+```bash
+curl -X POST http://localhost:3008/api/market-data/queue/fetch-quote \
+  -H "Content-Type: application/json" \
+  -d '{
+    "symbol": "BTCUSDT",
+    "assetType": "CRYPTO"
+  }'
+```
+
+### Check Job Status
+```bash
+curl http://localhost:3008/api/market-data/queue/job/{jobId}
+```
+
+### Get Queue Stats
+```bash
+curl http://localhost:3008/api/market-data/queue/stats
+```
+
+### Get Failed Jobs
+```bash
+curl http://localhost:3008/api/market-data/queue/jobs/failed?limit=10
+```
+
+### Retry Failed Job
+```bash
+curl -X POST http://localhost:3008/api/market-data/queue/job/{jobId}/retry
+```
+
+## Continuous Integration
+
+Add to CI/CD pipeline:
+```yaml
+test:
+  script:
+    - npm run test:unit
+    - npm run test:e2e
+  only:
+    - merge_requests
+    - main
+```

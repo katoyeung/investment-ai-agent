@@ -1,0 +1,32 @@
+{
+  "name": "@investment-ai/data-ingestion",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "node dist/main",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@investment-ai/shared": "workspace:*",
+    "@investment-ai/connectors": "workspace:*",
+    "@investment-ai/database": "workspace:*",
+    "@nestjs/common": "^10.3.0",
+    "@nestjs/core": "^10.3.0",
+    "@nestjs/platform-express": "^10.3.0",
+    "@nestjs/config": "^3.1.1",
+    "@nestjs/schedule": "^4.0.0",
+    "@nestjs/bull": "^10.0.1",
+    "bull": "^4.12.0",
+    "ioredis": "^5.3.2",
+    "axios": "^1.6.5",
+    "ws": "^8.16.0",
+    "reflect-metadata": "^0.2.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^10.3.0",
+    "@types/node": "^20.11.0",
+    "@types/ws": "^8.5.10",
+    "typescript": "^5.3.3"
+  }
+}

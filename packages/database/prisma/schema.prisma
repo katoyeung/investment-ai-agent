@@ -1,0 +1,1106 @@
+// Investment AI Agent - Database Schema
+// Provider: PostgreSQL with TimescaleDB extension
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
+}
+
+// =====================================================
+// TimescaleDB Hypertables (time-series data)
+// =====================================================
+
+// Enterprise Platform - Master Instruments List
+model Instrument {
+  id            Int      @id @default(autoincrement())
+  symbol        String
+  name          String?
+  type          String   // CRYPTO, STOCK, ETF, FOREX, FUTURE, OPTION, INDEX, MUTUAL_FUND
+  exchange      String
+  baseCurrency  String?  @map("base_currency")
+  quoteCurrency String?  @map("quote_currency")
+  sector        String?
+  industry      String?
+  marketCap     BigInt?  @map("market_cap")
+  isActive      Boolean  @default(true) @map("is_active")
+  listingDate   DateTime? @map("listing_date")
+  delistingDate DateTime? @map("delisting_date")
+  metadata      Json     @default("{}") @db.JsonB
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at")
+
+  watchlistInstruments WatchlistInstrument[]
+
+  @@unique([symbol, exchange])
+  @@index([symbol])
+  @@index([type])
+  @@index([exchange])
+  @@index([isActive])
+  @@index([sector])
+  @@map("instruments")
+}
+
+// Real-time Quotes (tick-level)
+model Quote {
+  time              DateTime @db.Timestamp(6)
+  instrumentId      Int      @map("instrument_id")
+  source            String   // binance, yahoo_finance, polygon, alpha_vantage, coingecko
+  price             Float
+  bidPrice          Float?   @map("bid_price")
+  askPrice          Float?   @map("ask_price")
+  bidSize           Float?   @map("bid_size")
+  askSize           Float?   @map("ask_size")
+  volume24h         Float?   @map("volume_24h")
+  change24h         Float?   @map("change_24h")
+  changePct24h      Float?   @map("change_pct_24h")
+  qualityScore      Int?     @map("quality_score")
+  latencyMs         Int?     @map("latency_ms")
+  metadata          Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@index([source, time(sort: Desc)])
+  @@index([time(sort: Desc)])
+  @@map("quotes")
+}
+
+// OHLCV Bars - 1 minute
+model Bar1m {
+  time         DateTime @db.Timestamp(6)
+  instrumentId Int      @map("instrument_id")
+  source       String
+  open         Float
+  high         Float
+  low          Float
+  close        Float
+  volume       Float
+  vwap         Float?
+  tradesCount  Int?     @map("trades_count")
+  metadata     Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@map("bars_1m")
+}
+
+// OHLCV Bars - 5 minute
+model Bar5m {
+  time         DateTime @db.Timestamp(6)
+  instrumentId Int      @map("instrument_id")
+  source       String
+  open         Float
+  high         Float
+  low          Float
+  close        Float
+  volume       Float
+  vwap         Float?
+  tradesCount  Int?     @map("trades_count")
+  metadata     Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@map("bars_5m")
+}
+
+// OHLCV Bars - 15 minute
+model Bar15m {
+  time         DateTime @db.Timestamp(6)
+  instrumentId Int      @map("instrument_id")
+  source       String
+  open         Float
+  high         Float
+  low          Float
+  close        Float
+  volume       Float
+  vwap         Float?
+  tradesCount  Int?     @map("trades_count")
+  metadata     Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@map("bars_15m")
+}
+
+// OHLCV Bars - 1 hour
+model Bar1h {
+  time         DateTime @db.Timestamp(6)
+  instrumentId Int      @map("instrument_id")
+  source       String
+  open         Float
+  high         Float
+  low          Float
+  close        Float
+  volume       Float
+  vwap         Float?
+  tradesCount  Int?     @map("trades_count")
+  metadata     Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@map("bars_1h")
+}
+
+// OHLCV Bars - 4 hour
+model Bar4h {
+  time         DateTime @db.Timestamp(6)
+  instrumentId Int      @map("instrument_id")
+  source       String
+  open         Float
+  high         Float
+  low          Float
+  close        Float
+  volume       Float
+  vwap         Float?
+  tradesCount  Int?     @map("trades_count")
+  metadata     Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@map("bars_4h")
+}
+
+// OHLCV Bars - 1 day
+model Bar1d {
+  time         DateTime @db.Timestamp(6)
+  instrumentId Int      @map("instrument_id")
+  source       String
+  open         Float
+  high         Float
+  low          Float
+  close        Float
+  volume       Float
+  vwap         Float?
+  tradesCount  Int?     @map("trades_count")
+  metadata     Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@map("bars_1d")
+}
+
+// OHLCV Bars - 1 week
+model Bar1w {
+  time         DateTime @db.Timestamp(6)
+  instrumentId Int      @map("instrument_id")
+  source       String
+  open         Float
+  high         Float
+  low          Float
+  close        Float
+  volume       Float
+  vwap         Float?
+  tradesCount  Int?     @map("trades_count")
+  metadata     Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@map("bars_1w")
+}
+
+// Order Book Snapshots (L2 market depth)
+model OrderBookSnapshot {
+  time              DateTime @db.Timestamp(6)
+  instrumentId      Int      @map("instrument_id")
+  source            String
+  bids              Json     @db.JsonB
+  asks              Json     @db.JsonB
+  bidLevels         Int?     @map("bid_levels")
+  askLevels         Int?     @map("ask_levels")
+  spread            Float?
+  spreadPct         Float?   @map("spread_pct")
+  totalBidVolume    Float?   @map("total_bid_volume")
+  totalAskVolume    Float?   @map("total_ask_volume")
+  metadata          Json     @default("{}") @db.JsonB
+
+  @@id([time, instrumentId, source])
+  @@index([instrumentId, time(sort: Desc)])
+  @@index([source, time(sort: Desc)])
+  @@map("order_book_snapshots")
+}
+
+// Trades (tick-by-tick execution data)
+model Trade {
+  id            BigInt   @id @default(autoincrement())
+  time          DateTime @db.Timestamp(6)
+  instrumentId  Int      @map("instrument_id")
+  source        String
+  tradeId       String?  @map("trade_id")
+  price         Float
+  size          Float
+  side          String?  // BUY, SELL
+  isBuyerMaker  Boolean? @map("is_buyer_maker")
+  metadata      Json     @default("{}") @db.JsonB
+
+  @@unique([time, instrumentId, source, tradeId])
+  @@index([instrumentId, time(sort: Desc)])
+  @@index([instrumentId, price])
+  @@map("trades")
+}
+
+// Corporate Actions
+model CorporateAction {
+  id             Int      @id @default(autoincrement())
+  instrumentId   Int      @map("instrument_id")
+  actionType     String   @map("action_type") // DIVIDEND, SPLIT, MERGER, SPINOFF, EARNINGS, BUYBACK
+  declarationDate DateTime? @map("declaration_date")
+  exDate         DateTime? @map("ex_date")
+  recordDate     DateTime? @map("record_date")
+  paymentDate    DateTime? @map("payment_date")
+  ratio          Float?
+  amount         Float?
+  metadata       Json     @default("{}") @db.JsonB
+  source         String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([instrumentId, exDate(sort: Desc)])
+  @@index([actionType])
+  @@index([exDate])
+  @@map("corporate_actions")
+}
+
+// Data Source Metrics (quality tracking)
+model DataSourceMetric {
+  time               DateTime @db.Timestamp(6)
+  source             String
+  instrumentId       Int      @map("instrument_id")
+  avgLatencyMs       Int?     @map("avg_latency_ms")
+  p95LatencyMs       Int?     @map("p95_latency_ms")
+  p99LatencyMs       Int?     @map("p99_latency_ms")
+  successRate        Float?
+  errorCount         Int?     @map("error_count")
+  timeoutCount       Int?     @map("timeout_count")
+  stalenessMs        Int?     @map("staleness_ms")
+  completenessScore  Int?     @map("completeness_score")
+  accuracyScore      Int?     @map("accuracy_score")
+  metadata           Json     @default("{}") @db.JsonB
+
+  @@id([time, source, instrumentId])
+  @@index([source, time(sort: Desc)])
+  @@index([instrumentId, time(sort: Desc)])
+  @@map("data_source_metrics")
+}
+
+// Aggregated Quotes (materialized view)
+model AggregatedQuote {
+  time                   DateTime @db.Timestamp(6)
+  instrumentId           Int      @map("instrument_id")
+  avgPrice               Float    @map("avg_price")
+  minPrice               Float    @map("min_price")
+  maxPrice               Float    @map("max_price")
+  priceStddev            Float?   @map("price_stddev")
+  midPrice               Float?   @map("mid_price")
+  bestBid                Float?   @map("best_bid")
+  bestAsk                Float?   @map("best_ask")
+  totalVolume24h         Float?   @map("total_volume_24h")
+  qwPrice                Float?   @map("qw_price")
+  sourceCount            BigInt   @map("source_count")
+  arbitrageSpread        Float?   @map("arbitrage_spread")
+  arbitrageSpreadPct     Float?   @map("arbitrage_spread_pct")
+
+  @@id([time, instrumentId])
+  @@map("aggregated_quotes")
+}
+
+// Legacy market data table (kept for backward compatibility)
+model MarketData {
+  id     BigInt   @id @default(autoincrement())
+  time   DateTime @db.Timestamp(6)
+  symbol String
+  open   Float
+  high   Float
+  low    Float
+  close  Float
+  volume Float
+  source String // binance, ibkr, etc.
+
+  @@unique([time, symbol, source])
+  @@index([symbol, time(sort: Desc)])
+  @@map("market_data")
+}
+
+// Order book data
+model OrderBook {
+  id       BigInt   @id @default(autoincrement())
+  time     DateTime @db.Timestamp(6)
+  symbol   String
+  bids     Json // array of [price, quantity]
+  asks     Json // array of [price, quantity]
+  exchange String
+
+  @@index([symbol, time(sort: Desc)])
+  @@map("order_book")
+}
+
+// On-chain metrics (crypto)
+model OnChainMetric {
+  id         BigInt   @id @default(autoincrement())
+  time       DateTime @db.Timestamp(6)
+  token      String
+  metricName String // NVT_RATIO, ACTIVE_ADDRESSES, etc.
+  value      Float
+
+  @@index([token, metricName, time(sort: Desc)])
+  @@map("on_chain_metrics")
+}
+
+// Sentiment signals
+model SentimentSignal {
+  id             BigInt   @id @default(autoincrement())
+  time           DateTime @db.Timestamp(6)
+  asset          String
+  source         String // news, social, analyst, options
+  sentimentScore Float // -1 to 1
+  confidence     Float // 0 to 1
+  volume         Float?
+  trending       Boolean  @default(false)
+
+  @@index([asset, source, time(sort: Desc)])
+  @@map("sentiment_signals")
+}
+
+// Options flow
+model OptionsFlow {
+  id         BigInt   @id @default(autoincrement())
+  time       DateTime @db.Timestamp(6)
+  symbol     String
+  tradeType  String // call, put
+  direction  String // buy, sell
+  volume     Float
+  price      Float
+  iv         Float // implied volatility
+  strike     Float
+  expiration DateTime
+  unusual    Boolean  @default(false)
+
+  @@index([symbol, time(sort: Desc)])
+  @@map("options_flow")
+}
+
+// =====================================================
+// Relational Tables
+// =====================================================
+
+// User accounts
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  telegramChatId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  positions               Position[]
+  brokerCredentials       BrokerCredential[]
+  notificationPreferences NotificationPreference[]
+  portfolioSnapshots      PortfolioSnapshot[]
+  ownedPortfolios         Portfolio[]              @relation("PortfolioOwner")
+  portfolioMemberships    PortfolioMember[]
+  watchlists              Watchlist[]
+  screeners               Screener[]
+
+  @@map("users")
+}
+
+// Broker providers
+model BrokerProvider {
+  id                String   @id @default(uuid())
+  name              String   @unique // binance, ibkr, etc.
+  type              String // crypto, traditional
+  baseUrl           String?
+  authType          String // api_key, oauth, certificate
+  rateLimitRpm      Int
+  supportedFeatures Json
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  credentials BrokerCredential[]
+
+  @@map("broker_providers")
+}
+
+// Encrypted broker credentials
+model BrokerCredential {
+  id                 String   @id @default(uuid())
+  userId             String
+  brokerId           String
+  name               String?  // Optional name to identify the account (e.g., "Binance Main", "Binance Sub-account 1")
+  apiKeyEncrypted    String
+  apiSecretEncrypted String
+  additionalConfig   Json?
+  isTestnet          Boolean  @default(false)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  broker BrokerProvider @relation(fields: [brokerId], references: [id])
+
+  positions Position[]
+  orders    Order[]
+
+  @@map("broker_credentials")
+}
+
+// Portfolio (shared workspace)
+model Portfolio {
+  id                    String    @id @default(uuid())
+  name                  String
+  description           String?   @db.Text
+  ownerId               String
+  isDefault             Boolean   @default(false)
+  ideaTrackingEnabled   Boolean   @default(false)
+  ideaTimeframe         String?
+  ideaTrackingConfig    Json?
+  analysisType          String    @default("TECHNICAL")
+  lastIdeaScanAt        DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  owner          User              @relation("PortfolioOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members        PortfolioMember[]
+  positions      Position[]
+  sync           PortfolioSync?
+  InvestmentIdea InvestmentIdea[]
+  RiskLimits     RiskLimits?
+
+  @@index([ownerId])
+  @@index([ideaTrackingEnabled, lastIdeaScanAt])
+  @@map("portfolios")
+}
+
+// Portfolio members with permissions
+model PortfolioMember {
+  id          String   @id @default(uuid())
+  portfolioId String
+  userId      String
+  role        String
+  canTrade    Boolean  @default(false)
+  canInvite   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([portfolioId, userId])
+  @@map("portfolio_members")
+}
+
+// Portfolio sync configuration
+model PortfolioSync {
+  id                 String    @id @default(uuid())
+  portfolioId        String    @unique
+  brokerCredentialId String
+  syncInterval       Int       @default(3600)
+  lastSyncAt         DateTime?
+  isActive           Boolean   @default(true)
+  autoSync           Boolean   @default(true)
+  metadata           Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id])
+
+  @@map("portfolio_syncs")
+}
+
+// Positions
+model Position {
+  id            String    @id @default(uuid())
+  userId        String
+  portfolioId   String?
+  credentialId  String?
+  instrumentId  String?
+  source        String    @default("MANUAL")
+  broker        String?
+  assetType     String
+  symbol        String
+  quantity      Float
+  avgCost       Float
+  currentPrice  Float?
+  currency      String
+  marketValue   Float?
+  unrealizedPnl Float?
+  lastSyncedAt  DateTime?
+  metadata      Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolio  Portfolio?        @relation(fields: [portfolioId], references: [id])
+  credential BrokerCredential? @relation(fields: [credentialId], references: [id])
+
+  @@index([userId, symbol])
+  @@index([portfolioId])
+  @@index([instrumentId])
+  @@map("positions")
+}
+
+// Orders
+model Order {
+  id             String    @id @default(uuid())
+  credentialId   String
+  brokerOrderId  String? // external order ID from broker
+  symbol         String
+  side           String // BUY, SELL
+  type           String // MARKET, LIMIT, STOP_LOSS, etc.
+  quantity       Float
+  price          Float?
+  stopPrice      Float?
+  status         String // PENDING, OPEN, FILLED, CANCELLED, etc.
+  filledQuantity Float?
+  avgFillPrice   Float?
+  fee            Float?
+  metadata       Json?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  filledAt       DateTime?
+
+  credential BrokerCredential @relation(fields: [credentialId], references: [id])
+
+  @@index([credentialId, symbol, status])
+  @@map("orders")
+}
+
+// Portfolio snapshots
+model PortfolioSnapshot {
+  id             String   @id @default(uuid())
+  userId         String
+  time           DateTime @db.Timestamp(6)
+  totalValueUSD  Float
+  totalValueHKD  Float
+  totalValueUSDT Float
+  positionCount  Int
+  riskMetrics    Json
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, time(sort: Desc)])
+  @@map("portfolio_snapshots")
+}
+
+// Correlation matrix
+model CorrelationPair {
+  id           String   @id @default(uuid())
+  assetA       String
+  assetB       String
+  correlation  Float
+  calculatedAt DateTime @default(now())
+
+  @@unique([assetA, assetB, calculatedAt])
+  @@index([assetA, calculatedAt(sort: Desc)])
+  @@map("correlation_pairs")
+}
+
+// =====================================================
+// LLM Provider System
+// =====================================================
+
+// LLM providers
+model LLMProvider {
+  id                 String   @id @default(uuid())
+  name               String   @unique // openai, anthropic, ollama, openrouter, custom
+  type               String // openai, anthropic, ollama, custom
+  apiEndpoint        String
+  authConfig         Json // encrypted in app
+  isActive           Boolean  @default(true)
+  rateLimitRpm       Int
+  modelSource        String   @default("DATABASE") // DATABASE, CUSTOM, OFFICIAL_API
+  customModels       Json?    // Custom list of models [{id, name, contextLength, pricing}]
+  officialModelsApi  String?  // URL to fetch official models (e.g., OpenRouter API)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  models      LLMModel[]
+
+  @@map("llm_providers")
+}
+
+// LLM models
+model LLMModel {
+  id              String   @id @default(uuid())
+  providerId      String
+  modelName       String // gpt-4, claude-3-sonnet, etc.
+  contextWindow   Int
+  inputCostPer1k  Float
+  outputCostPer1k Float
+  capabilities    Json // {streaming, functionCalling, vision}
+  isAvailable     Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  provider LLMProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, modelName])
+  @@map("llm_models")
+}
+
+// LLM task routing
+model LLMTaskRouting {
+  id               String   @id @default(uuid())
+  taskType         String   @unique // analysis, idea_generation, etc.
+  preferredModelId String   // Can be model ID or model name (for OpenRouter)
+  fallbackModelId  String?  // Optional fallback model
+  priority         Int      @default(0)
+  enabled          Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("llm_task_routing")
+}
+
+// Prompt library
+model PromptLibrary {
+  id                 String   @id @default(uuid())
+  name               String
+  taskType           String?  // Task type this prompt is for (e.g., idea_generation, analysis)
+  version            String
+  description        String?
+  systemPrompt       String   @db.Text
+  userPromptTemplate String   @db.Text
+  jsonSchema         Json?    // JSON schema for structured output (optional)
+  variables          Json // array of variable names
+  isActive           Boolean  @default(true)
+  createdBy          String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  versions PromptVersion[]
+
+  @@unique([name, version])
+  @@map("prompt_library")
+}
+
+// Prompt version history
+model PromptVersion {
+  id              String   @id @default(uuid())
+  promptLibraryId String
+  version         String
+  content         String   @db.Text
+  changedBy       String?
+  changeReason    String?
+  changedAt       DateTime @default(now())
+
+  prompt PromptLibrary @relation(fields: [promptLibraryId], references: [id], onDelete: Cascade)
+
+  @@unique([promptLibraryId, version])
+  @@map("prompt_versions")
+}
+
+// =====================================================
+// LLM Call Logs
+// =====================================================
+
+model LLMCallLog {
+  id              String   @id @default(uuid())
+  requestId       String   @unique // UUID for tracking the request
+  taskType        String?  // idea_generation, analysis, etc.
+  provider        String   // openai, anthropic, openrouter, etc.
+  model           String   // Model name used
+  inputMessages   Json     // Full input messages array
+  outputContent   String?  @db.Text // Response content
+  temperature     Float?   // Temperature used
+  maxTokens       Int?     // Max tokens requested
+
+  // Token usage
+  promptTokens    Int      @default(0)
+  completionTokens Int     @default(0)
+  totalTokens     Int      @default(0)
+
+  // Timing
+  startTime       DateTime @default(now())
+  endTime         DateTime?
+  durationMs      Int?     // Duration in milliseconds
+
+  // Status
+  status          String   // SUCCESS, ERROR, TIMEOUT
+  errorMessage    String?  @db.Text
+
+  // Metadata
+  metadata        Json?    // Additional context (symbol, portfolio, etc.)
+
+  @@index([taskType, startTime(sort: Desc)])
+  @@index([provider, model, startTime(sort: Desc)])
+  @@index([requestId])
+  @@index([status, startTime(sort: Desc)])
+  @@map("llm_call_logs")
+}
+
+// =====================================================
+// Investment Ideas
+// =====================================================
+
+model InvestmentIdea {
+  id              String    @id @default(uuid())
+  portfolioId     String?
+  agentVersion    String
+  ideaType        String // NEW_POSITION, ADJUST_POSITION, etc.
+  symbol          String
+  action          String // BUY, SELL
+  quantity        Float
+  entryPrice      Float?
+  stopLoss        Float?
+  takeProfit      Float?
+  reasoning       String    @db.Text
+  confidence      Float // 0 to 1
+  riskRewardRatio Float?
+  urgency         String // HIGH, MEDIUM, LOW
+  status          String // PENDING, APPROVED, REJECTED, etc.
+  userDecision    String?
+  actualOutcome   Float? // P&L if executed
+  metadata        Json?
+  dataSource      String?
+  sourceMetadata  Json?
+  portfolioContext Json?
+  generatedFor    String    @default("")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  expiresAt       DateTime
+  executedAt      DateTime?
+
+  portfolio Portfolio? @relation(fields: [portfolioId], references: [id])
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([symbol, status])
+  @@index([portfolioId, status])
+  @@index([portfolioId, dataSource])
+  @@index([generatedFor, status])
+  @@map("investment_ideas")
+}
+
+// =====================================================
+// Backtesting
+// =====================================================
+
+model BacktestStrategy {
+  id                  String   @id @default(uuid())
+  name                String
+  description         String?  @db.Text
+  entryConditions     Json
+  exitConditions      Json
+  positionSizingRules Json
+  stopLossPct         Float?
+  takeProfitPct       Float?
+  createdBy           String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  runs BacktestRun[]
+
+  @@map("backtest_strategies")
+}
+
+model BacktestRun {
+  id                  String   @id @default(uuid())
+  strategyId          String
+  startDate           DateTime
+  endDate             DateTime
+  initialCapital      Float
+  finalCapital        Float
+  totalReturn         Float
+  totalReturnPercent  Float
+  maxDrawdown         Float
+  maxDrawdownDuration Int // in days
+  sharpeRatio         Float?
+  sortinoRatio        Float?
+  winRate             Float?
+  totalTrades         Int
+  winningTrades       Int
+  losingTrades        Int
+  avgWin              Float
+  avgLoss             Float
+  profitFactor        Float?
+  equityCurve         Json // array of {date, value}
+  tradeHistory        Json? // array of trade objects
+  createdAt           DateTime @default(now())
+
+  strategy BacktestStrategy @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+
+  @@index([strategyId, createdAt(sort: Desc)])
+  @@map("backtest_runs")
+}
+
+// =====================================================
+// Notifications
+// =====================================================
+
+model NotificationPreference {
+  id               String   @id @default(uuid())
+  userId           String
+  notificationType String // INVESTMENT_IDEA, RISK_ALERT, etc.
+  webEnabled       Boolean  @default(true)
+  telegramEnabled  Boolean  @default(true)
+  emailEnabled     Boolean  @default(false)
+  quietHoursStart  String? // HH:MM format
+  quietHoursEnd    String? // HH:MM format
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, notificationType])
+  @@map("notification_preferences")
+}
+
+model NotificationSent {
+  id             String    @id @default(uuid())
+  userId         String?
+  type           String
+  channel        String // WEB, TELEGRAM, EMAIL
+  title          String
+  message        String    @db.Text
+  data           Json?
+  status         String // PENDING, SENT, FAILED
+  sentAt         DateTime?
+  readAt         DateTime?
+  acknowledgedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([userId, status])
+  @@index([createdAt(sort: Desc)])
+  @@map("notifications_sent")
+}
+
+// =====================================================
+// Risk Management
+// =====================================================
+
+model RiskLimits {
+  id                      String   @id @default(uuid())
+  portfolioId             String   @unique
+  maxPositionPct          Float    @default(10)
+  maxSectorExposure       Float    @default(30)
+  maxSingleBrokerExposure Float    @default(50)
+  maxCorrelatedExposure   Float    @default(40)
+  minLiquidityScore       Float    @default(0)
+  maxDrawdownThreshold    Float    @default(20)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  portfolio Portfolio @relation(fields: [portfolioId], references: [id])
+
+  @@map("risk_limits")
+}
+
+model RiskAlert {
+  id           String   @id @default(uuid())
+  userId       String?
+  type         String // CORRELATION_SPIKE, VAR_EXCEEDED, etc.
+  severity     String // LOW, MEDIUM, HIGH, CRITICAL
+  message      String   @db.Text
+  data         Json?
+  acknowledged Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([userId, acknowledged, createdAt(sort: Desc)])
+  @@map("risk_alerts")
+}
+
+// =====================================================
+// Instrument Management
+// =====================================================
+
+// User watchlists
+model Watchlist {
+  id          String   @id @default(uuid())
+  userId      String
+  name        String
+  description String?  @db.Text
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  instruments WatchlistInstrument[]
+
+  @@index([userId])
+  @@map("watchlists")
+}
+
+// Join table for watchlist-instrument many-to-many
+model WatchlistInstrument {
+  watchlistId   String
+  instrumentId  Int
+  addedAt       DateTime @default(now())
+
+  watchlist     Watchlist  @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+  instrument    Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+
+  @@id([watchlistId, instrumentId])
+  @@map("watchlist_instruments")
+}
+
+// User screeners (saved filter presets)
+model Screener {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  preset    String   // custom, oversold, overbought, high_volatility, trending_up, trending_down
+  filters   Json     // {price: {gt, lt}, rsi: {gt, lt}, sector: [], etc.}
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("screeners")
+}
+
+// =====================================================
+// Market Data Caching Layer
+// =====================================================
+
+// Price cache for persistent storage of real-time prices
+// Note: fetchedAt must be part of unique constraint for TimescaleDB hypertable
+model PriceCache {
+  symbol           String
+  price            Float
+  bid              Float?
+  ask              Float?
+  change24h        Float?
+  changePercent24h Float?
+  volume24h        Float?
+  high24h          Float?
+  low24h           Float?
+  source           String // binance, yahoo_finance, polygon
+  fetchedAt        DateTime @db.Timestamp(6)
+  createdAt        DateTime @default(now()) @db.Timestamp(6)
+
+  @@id([symbol, fetchedAt, source])
+  @@index([symbol, fetchedAt(sort: Desc)])
+  @@index([fetchedAt(sort: Desc)])
+  @@map("price_cache")
+}
+
+// Monitoring list for auto-discovered symbols from portfolio positions
+model MarketDataMonitoringList {
+  id             String   @id @default(uuid())
+  symbol         String
+  assetType      String // CRYPTO, STOCK, ETF, FOREX, FUTURE, OPTION
+  exchange       String
+  priority       Int      @default(0) // Higher = update more frequently
+  updateInterval Int      @default(15) // Seconds between updates
+  source         String?  // PREFERRED data source (binance, yahoo_finance, polygon)
+  metadata       Json?    // Additional config (earn products, stablecoins, etc)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  lastFetchedAt  DateTime?
+
+  @@unique([symbol, exchange])
+  @@index([isActive, priority(sort: Desc)])
+  @@index([assetType])
+  @@map("market_data_monitoring_list")
+}
+
+// Data source status for rate limit tracking
+model MarketDataSourceStatus {
+  id                 String   @id @default(uuid())
+  source             String   @unique // binance, yahoo_finance, polygon
+  endpoint           String?
+  requestsPerMinute  Int?
+  requestsLastMinute Int      @default(0)
+  requestsLastHour   Int      @default(0)
+  rateLimitResetAt   DateTime?
+  isRateLimited      Boolean  @default(false)
+  lastSuccessfulFetch DateTime?
+  lastFailedFetch    DateTime?
+  errorMessage       String?  @db.Text
+  metadata           Json?    // API tier info, rate limit details, etc
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([isRateLimited])
+  @@map("market_data_source_status")
+}
+
+// =====================================================
+// Data Quality & Monitoring (NEW)
+// =====================================================
+
+// Data quality metrics for monitoring data freshness and completeness
+model DataQualityMetrics {
+  id                String   @id @default(uuid())
+  source            String
+  symbol            String
+  freshnessScore    Int      // 0-100
+  completenessScore Int      // 0-100
+  accuracyScore     Int?
+  stalenessMs       Int?
+  missingFields     Json?
+  anomalyDetected   Boolean  @default(false)
+  anomalyDetails    Json?
+  timestamp         DateTime @db.Timestamp(6)
+
+  @@index([source, timestamp(sort: Desc)])
+  @@index([symbol, timestamp(sort: Desc)])
+  @@map("data_quality_metrics")
+}
+
+// API call logging for debugging and metrics
+model ApiCallLog {
+  id           String   @id @default(uuid())
+  requestId    String   @unique
+  source       String
+  endpoint     String?
+  symbol       String?
+  method       String
+  statusCode   Int?
+  latencyMs    Int?
+  success      Boolean
+  errorCode    String?
+  errorMessage String?  @db.Text
+  retryAttempt Int      @default(0)
+  timestamp    DateTime @default(now()) @db.Timestamp(6)
+  metadata     Json?
+
+  @@index([source, timestamp(sort: Desc)])
+  @@index([success, timestamp(sort: Desc)])
+  @@index([symbol, timestamp(sort: Desc)])
+  @@map("api_call_log")
+}
+
+// Alert rules for monitoring
+model AlertRule {
+  id              String   @id @default(uuid())
+  name            String
+  source          String?
+  metricType      String
+  condition       String
+  threshold       Float
+  timeWindow      Int
+  severity        String
+  enabled         Boolean  @default(true)
+  lastTriggeredAt DateTime?
+  triggerCount    Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  metadata        Json?
+
+  @@index([enabled, metricType])
+  @@map("alert_rules")
+}
+
+// Alert history
+model AlertHistory {
+  id         String   @id @default(uuid())
+  ruleId     String
+  source     String
+  metricType String
+  severity   String
+  message    String   @db.Text
+  data       Json?
+  resolvedAt DateTime?
+  createdAt  DateTime @default(now()) @db.Timestamp(6)
+
+  @@index([source, createdAt(sort: Desc)])
+  @@index([severity, createdAt(sort: Desc)])
+  @@map("alert_history")
+}

@@ -1,0 +1,102 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# TypeScript compilation artifacts (generated .js and .d.ts files)
+*.d.ts.map
+*.js.map
+
+# Ignore compiled .js files in src/ directories (TypeScript compilation output)
+apps/*/src/**/*.js
+apps/*/src/**/*.d.ts
+packages/*/src/**/*.js
+packages/*/src/**/*.d.ts
+
+# Ignore build artifacts in tests/ and scripts/ directories
+tests/**/*.d.ts
+tests/**/*.d.ts.map
+tests/**/*.js
+tests/**/*.js.map
+scripts/**/*.d.ts
+scripts/**/*.d.ts.map
+scripts/**/*.js
+scripts/**/*.js.map
+
+# Environment
+.env
+.env.*.local
+.env.local
+.env.production
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+bun.lockb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Testing
+coverage/
+.nyc_output/
+
+# Database
+*.sqlite
+*.db
+
+# Turbo
+.turbo/
+
+# Docker
+.dockerignore
+
+# Backups
+backups/
+*.backup
+*.bak
+.worktrees/
+
+# Temporary development scripts
+**/test-*.js
+**/setup-*.js
+**/add-*.js
+**/fix-*.js
+**/check-*.js
+**/insert-*.js
+**/update-*.js
+**/migrate*.js
+**/verify-*.js
+**/compare-*.js
+**/demo-*.js
+**/run-*.js
+
+# Test compilation artifacts in test directories
+test/**/*.js
+test/**/*.d.ts
+test/**/*.js.map
+test/**/*.d.ts.map
+!test/**/*.ts
+!test/**/*.sh
+
+# Additional OS files
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
