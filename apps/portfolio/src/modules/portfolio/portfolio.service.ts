@@ -13,6 +13,7 @@ import {
   PortfolioResponseDto,
   PortfolioWithPositionsDto,
 } from "./dto";
+import { DailySnapshotService } from "../snapshot/daily-snapshot.service";
 
 interface MarketPrice {
   symbol: string;
@@ -24,11 +25,12 @@ interface MarketPrice {
 
 @Injectable()
 export class PortfolioService {
-  private readonly MARKET_DATA_URL = process.env.MARKET_DATA_URL || "http://localhost:3008/api";
+  private readonly MARKET_DATA_URL = process.env.MARKET_DATA_URL || "http://localhost:3002/api";
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly httpService: HttpService,
+    private readonly snapshotService: DailySnapshotService,
   ) {}
 
   // =====================================================
@@ -102,44 +104,151 @@ export class PortfolioService {
     };
   }
 
+  /**
+   * Get multiple portfolios by IDs
+   * Returns all portfolios that the user has access to (owner or member)
+   */
+  async getBulkPortfolios(ids: string[], userId: string): Promise<PortfolioWithPositionsDto[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const portfolios = await this.prisma.portfolio.findMany({
+      where: {
+        id: { in: ids },
+        OR: [
+          { ownerId: userId },
+          { members: { some: { userId } } },
+        ],
+      },
+      include: {
+        positions: true,
+        owner: {
+          select: { id: true, email: true },
+        },
+        sync: true,
+      },
+    });
+
+    // Process each portfolio: filter open positions and enrich with prices
+    const enrichedPortfolios = await Promise.all(
+      portfolios.map(async (portfolio) => {
+        const openPositions = portfolio.positions.filter(
+          (p) => p.quantity > 0 && p.source !== "CLOSED"
+        );
+
+        const enrichedPositions = await this.enrichPositionsWithPrices(openPositions);
+
+        return {
+          ...portfolio,
+          description: portfolio.description ?? undefined,
+          positions: enrichedPositions,
+        };
+      })
+    );
+
+    return enrichedPortfolios;
+  }
+
   // =====================================================
   // Market Data Integration
   // =====================================================
 
+  /**
+   * Normalize staked/locked asset symbols to their underlying trading pair
+   * Handles Binance Earn products (Launchpool, Staking, etc.)
+   * Examples: LDBNBUSDT -> BNBUSDT, STETHUSDT -> ETHUSDT
+   */
+  private normalizeSymbolForMarketData(symbol: string): string {
+    // Binance Earn product prefixes
+    const earnPrefixes = ['LD', 'ST', 'WST', 'BLDT']; // Launchpool, Staking, Wrapped Staking, Launchpad
+
+    for (const prefix of earnPrefixes) {
+      if (symbol.startsWith(prefix)) {
+        // Remove prefix and return underlying asset
+        const underlying = symbol.substring(prefix.length);
+        return underlying;
+      }
+    }
+
+    return symbol;
+  }
+
   private async enrichPositionsWithPrices(positions: any[]): Promise<PositionResponseDto[]> {
     if (positions.length === 0) return [];
 
-    // Get unique symbols
-    const symbols = [...new Set(positions.map((p) => p.symbol))];
+    // Create a map of original symbol -> normalized symbol for market data lookup
+    const symbolNormalizationMap = new Map<string, string>();
+    positions.forEach((p) => {
+      const normalized = this.normalizeSymbolForMarketData(p.symbol);
+      symbolNormalizationMap.set(p.symbol, normalized);
+    });
+
+    // Get unique normalized symbols for market data lookup
+    const normalizedSymbols = [...new Set(Array.from(symbolNormalizationMap.values()))];
 
     try {
-      // Fetch current prices from market-data service
+      // Fetch current prices from market-data service using normalized symbols
       const { data } = await firstValueFrom(
         this.httpService.get<MarketPrice[]>(
-          `${this.MARKET_DATA_URL}/market-data/quotes?symbols=${symbols.join(",")}`,
+          `${this.MARKET_DATA_URL}/market-data/quotes?symbols=${normalizedSymbols.join(",")}`,
           { timeout: 5000 },
         ),
       );
 
-      const priceMap = new Map(data.map((item) => [item.symbol, item.price]));
+      // Store full market data (price + change24h) for each normalized symbol
+      const marketDataMap = new Map<string, MarketPrice>();
+      data.forEach((item) => {
+        marketDataMap.set(item.symbol, item);
+      });
 
-      // Enrich positions with current prices and recalculate values
+      // Enrich positions with current prices, recalculate values, and add today's P&L
       return positions.map((position) => {
-        const currentPrice = priceMap.get(position.symbol) || position.currentPrice || position.avgCost;
+        // Use normalized symbol to look up market data
+        const normalizedSymbol = symbolNormalizationMap.get(position.symbol) || position.symbol;
+        const marketData = marketDataMap.get(normalizedSymbol);
+        const currentPrice = marketData?.price || position.currentPrice || position.avgCost;
         const marketValue = position.quantity * currentPrice;
         const unrealizedPnl = (currentPrice - position.avgCost) * position.quantity;
+
+        // Calculate today's P&L using snapshot service
+        // Pass market data with change24h for crypto positions
+        const todayPnl = this.snapshotService.calculateTodayPnl(
+          {
+            broker: position.broker,
+            todayPlVal: position.todayPlVal,
+            previousClosePrice: position.previousClosePrice,
+            previousDayUnrealizedPnl: position.previousDayUnrealizedPnl,
+            unrealizedPnl: position.unrealizedPnl,
+            quantity: position.quantity,
+          },
+          currentPrice,
+          {
+            change24h: marketData?.change24h,
+            previousClose: undefined,
+          },
+        );
+        const todayPnlPercent = this.snapshotService.calculateTodayPnlPercent(
+          todayPnl,
+          position.previousDayMarketValue,
+          marketValue,
+        );
 
         return {
           id: position.id,
           broker: position.broker as BrokerType,
           assetType: position.assetType as AssetType,
           symbol: position.symbol,
+          name: position.name,
           quantity: position.quantity,
           avgCost: position.avgCost,
           currentPrice,
           currency: position.currency as any,
           marketValue,
           unrealizedPnl,
+          todayPnl,
+          todayPnlPercent,
+          previousClosePrice: position.previousClosePrice,
           source: position.source || "MANUAL",
           lastSyncedAt: position.lastSyncedAt,
           createdAt: position.createdAt,
@@ -147,8 +256,36 @@ export class PortfolioService {
         };
       });
     } catch (error) {
-      // If market data fetch fails, return positions with stored prices
-      return positions.map(this.toPositionResponseDto);
+      // If market data fetch fails, return positions with stored prices and today's P&L
+      // No market data available, so pass undefined for quote
+      return positions.map((position) => {
+        const currentPrice = position.currentPrice || position.avgCost;
+        const marketValue = position.quantity * currentPrice;
+        const todayPnl = this.snapshotService.calculateTodayPnl(
+          {
+            broker: position.broker,
+            todayPlVal: position.todayPlVal,
+            previousClosePrice: position.previousClosePrice,
+            previousDayUnrealizedPnl: position.previousDayUnrealizedPnl,
+            unrealizedPnl: position.unrealizedPnl,
+            quantity: position.quantity,
+          },
+          currentPrice,
+          undefined, // Market data fetch failed
+        );
+        const todayPnlPercent = this.snapshotService.calculateTodayPnlPercent(
+          todayPnl,
+          position.previousDayMarketValue,
+          marketValue,
+        );
+
+        return {
+          ...this.toPositionResponseDto(position),
+          todayPnl,
+          todayPnlPercent,
+          previousClosePrice: position.previousClosePrice,
+        };
+      });
     }
   }
 
@@ -369,7 +506,7 @@ export class PortfolioService {
     });
 
     return {
-      data: positions.map(this.toPositionResponseDto),
+      data: positions.map(position => this.toPositionResponseDto(position)),
     };
   }
 
@@ -442,7 +579,7 @@ export class PortfolioService {
       },
     });
 
-    return positions.map(this.toPositionResponseDto);
+    return positions.map(position => this.toPositionResponseDto(position));
   }
 
   async getPosition(id: string): Promise<PositionResponseDto> {
@@ -606,7 +743,7 @@ export class PortfolioService {
       totalValueUSDT: 0,
       totalPnL: 0,
       totalPnLPercent: 0,
-      positions: positions.map(this.toPositionResponseDto),
+      positions: positions.map(position => this.toPositionResponseDto(position)),
       balances: [
         { currency: "USD", available: 0, locked: 0, total: 0 },
         { currency: "HKD", available: 0, locked: 0, total: 0 },
@@ -625,17 +762,44 @@ export class PortfolioService {
   }
 
   private toPositionResponseDto(position: any): PositionResponseDto {
+    const currentPrice = position.currentPrice || position.avgCost;
+    const marketValue = position.quantity * currentPrice;
+
+    // Calculate today's P&L if position data is available
+    // No market data available here, so pass undefined for quote
+    const todayPnl = this.snapshotService.calculateTodayPnl(
+      {
+        broker: position.broker,
+        todayPlVal: position.todayPlVal,
+        previousClosePrice: position.previousClosePrice,
+        previousDayUnrealizedPnl: position.previousDayUnrealizedPnl,
+        unrealizedPnl: position.unrealizedPnl,
+        quantity: position.quantity,
+      },
+      currentPrice,
+      undefined, // No market data available in this context
+    );
+    const todayPnlPercent = this.snapshotService.calculateTodayPnlPercent(
+      todayPnl,
+      position.previousDayMarketValue,
+      marketValue,
+    );
+
     return {
       id: position.id,
       broker: position.broker as BrokerType,
       assetType: position.assetType as AssetType,
       symbol: position.symbol,
+      name: position.name || undefined,
       quantity: position.quantity,
       avgCost: position.avgCost,
       currentPrice: position.currentPrice,
       currency: position.currency as any,
       marketValue: position.marketValue,
       unrealizedPnl: position.unrealizedPnl,
+      todayPnl,
+      todayPnlPercent,
+      previousClosePrice: position.previousClosePrice,
       source: position.source || "MANUAL",
       lastSyncedAt: position.lastSyncedAt,
       createdAt: position.createdAt,

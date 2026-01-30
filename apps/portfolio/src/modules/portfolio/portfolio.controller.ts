@@ -28,6 +28,17 @@ export class PortfolioController {
     return this.portfolioService.getPortfolios(user.userId);
   }
 
+  @Get("bulk")
+  @ApiOperation({ summary: "Get multiple portfolios by IDs" })
+  @ApiResponse({ type: [PortfolioWithPositionsDto] })
+  async getBulkPortfolios(
+    @Query("ids") ids: string,
+    @CurrentUser() user: any
+  ): Promise<PortfolioWithPositionsDto[]> {
+    const portfolioIds = ids.split(",").map((id) => id.trim()).filter((id) => id.length > 0);
+    return this.portfolioService.getBulkPortfolios(portfolioIds, user.userId);
+  }
+
   @Get(":id")
   @ApiOperation({ summary: "Get portfolio by ID" })
   @ApiResponse({ type: PortfolioWithPositionsDto })

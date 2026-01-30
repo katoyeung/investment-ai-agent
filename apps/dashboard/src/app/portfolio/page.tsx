@@ -4,7 +4,91 @@ import { useEffect, useState, useRef } from "react";
 import { Header } from "@/components/Header";
 import { getAccessToken } from "@/lib/api/auth";
 import { PortfolioSyncSettings } from "@/components/PortfolioSyncSettings";
+import { MultiPortfolioSelect } from "@/components/MultiPortfolioSelect";
+import { CurrencySelector } from "@/components/CurrencySelector";
+import { useExchangeRates } from "@/hooks/useExchangeRates";
 import { Settings, Filter, ChevronDown, Check, ChevronUp, Wallet, Trash2, Edit2, MoreVertical } from "lucide-react";
+
+// Currency symbols mapping
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  USD: '$',
+  USDT: '₮',
+  HKD: 'HK$',
+  CNY: '¥',
+  EUR: '€',
+  JPY: '¥',
+  SGD: 'S$',
+  GBP: '£',
+  AUD: 'A$',
+  CAD: 'C$',
+  CHF: 'Fr',
+};
+
+function getCurrencySymbol(code: string): string {
+  return CURRENCY_SYMBOLS[code] || code;
+}
+
+// Generate a short form of portfolio name (max 8 chars)
+function getPortfolioShortName(name: string): string {
+  if (name.length <= 8) return name;
+
+  // Try to extract meaningful abbreviations
+  const words = name.split(/\s+/);
+  if (words.length >= 2) {
+    // Take first letter of each word, skipping symbols, max 4 words
+    const letters: string[] = [];
+    for (const word of words) {
+      if (letters.length >= 4) break;
+      // Find first alphabetic character
+      const firstLetter = word.split('').find(char => /[a-zA-Z]/.test(char));
+      if (firstLetter) {
+        letters.push(firstLetter.toUpperCase());
+      }
+    }
+    const acronym = letters.join('');
+    if (acronym.length >= 2) return acronym;
+  }
+
+  // Truncate with ellipsis, avoiding cutting in the middle of a word
+  if (name.length > 8) {
+    // Try to find a good break point
+    const truncated = name.substring(0, 7);
+    const lastSpace = truncated.lastIndexOf(' ');
+    if (lastSpace > 3) {
+      return name.substring(0, lastSpace) + '..';
+    }
+    return truncated + '..';
+  }
+
+  return name.substring(0, 6) + '..';
+}
+
+// Generate consistent color based on portfolio ID
+function getPortfolioColor(portfolioId: string): { bg: string; text: string; darkBg: string; darkText: string } {
+  const colors = [
+    { bg: 'bg-blue-100', text: 'text-blue-700', darkBg: 'dark:bg-blue-900/30', darkText: 'dark:text-blue-300' },
+    { bg: 'bg-green-100', text: 'text-green-700', darkBg: 'dark:bg-green-900/30', darkText: 'dark:text-green-300' },
+    { bg: 'bg-purple-100', text: 'text-purple-700', darkBg: 'dark:bg-purple-900/30', darkText: 'dark:text-purple-300' },
+    { bg: 'bg-orange-100', text: 'text-orange-700', darkBg: 'dark:bg-orange-900/30', darkText: 'dark:text-orange-300' },
+    { bg: 'bg-pink-100', text: 'text-pink-700', darkBg: 'dark:bg-pink-900/30', darkText: 'dark:text-pink-300' },
+    { bg: 'bg-teal-100', text: 'text-teal-700', darkBg: 'dark:bg-teal-900/30', darkText: 'dark:text-teal-300' },
+    { bg: 'bg-indigo-100', text: 'text-indigo-700', darkBg: 'dark:bg-indigo-900/30', darkText: 'dark:text-indigo-300' },
+    { bg: 'bg-rose-100', text: 'text-rose-700', darkBg: 'dark:bg-rose-900/30', darkText: 'dark:text-rose-300' },
+    { bg: 'bg-cyan-100', text: 'text-cyan-700', darkBg: 'dark:bg-cyan-900/30', darkText: 'dark:text-cyan-300' },
+    { bg: 'bg-amber-100', text: 'text-amber-700', darkBg: 'dark:bg-amber-900/30', darkText: 'dark:text-amber-300' },
+  ];
+
+  // Generate a hash from the portfolio ID
+  let hash = 0;
+  for (let i = 0; i < portfolioId.length; i++) {
+    hash = ((hash << 5) - hash) + portfolioId.charCodeAt(i);
+    hash = hash & hash; // Convert to 32bit integer
+  }
+
+  // Use absolute value and modulo to get color index
+  const colorIndex = Math.abs(hash) % colors.length;
+  return colors[colorIndex];
+}
 
 interface Portfolio {
   id: string;
@@ -18,6 +102,7 @@ interface Portfolio {
 interface Position {
   id: string;
   symbol: string;
+  name?: string;
   quantity: number;
   avgCost: number;
   currentPrice?: number;
@@ -26,6 +111,13 @@ interface Position {
   currency: string;
   source: "MANUAL" | "BROKER_SYNC" | "IMPORT";
   lastSyncedAt?: string;
+  // Today's P&L fields from API
+  todayPnl?: number;
+  todayPnlPercent?: number;
+  previousClosePrice?: number;
+  // Multi-portfolio fields
+  portfolioName?: string;
+  portfolioId?: string;
 }
 
 interface Quote {
@@ -68,13 +160,13 @@ interface SyncStatus {
   walletOverview?: WalletOverview[] | null;
 }
 
-type SortField = "symbol" | "marketValue" | "currentPrice" | "holdingsPct" | "todayPnl" | "unrealizedPnl";
+type SortField = "symbol" | "marketValue" | "currentPrice" | "holdingsPct" | "todayPnl" | "unrealizedPnl" | "portfolioName";
 type SortOrder = "asc" | "desc";
 
 const PORTFOLIO_API = process.env.NEXT_PUBLIC_PORTFOLIO_API_URL || "http://localhost:3007/api";
 const MARKET_DATA_API = process.env.NEXT_PUBLIC_MARKET_DATA_API_URL || "http://localhost:3002/api";
 
-const ITEMS_PER_PAGE = 10;
+const ITEMS_PER_PAGE = 100;
 
 // Sort indicator icon component
 function SortIndicator({ field, currentField, order }: { field: SortField; currentField: SortField; order: SortOrder }) {
@@ -97,8 +189,11 @@ function SortIndicator({ field, currentField, order }: { field: SortField; curre
 }
 
 export default function PortfolioPage() {
+  const hasInitialized = useRef(false);
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
-  const [selectedPortfolio, setSelectedPortfolio] = useState<PortfolioWithPositions | null>(null);
+  // Multi-portfolio selection state
+  const [selectedPortfolioIds, setSelectedPortfolioIds] = useState<string[]>([]);
+  const [selectedPortfolios, setSelectedPortfolios] = useState<PortfolioWithPositions[]>([]);
   const [summary, setSummary] = useState<PortfolioSummary | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,6 +206,9 @@ export default function PortfolioPage() {
   const [newPortfolioName, setNewPortfolioName] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [quotes, setQuotes] = useState<Map<string, Quote>>(new Map());
+
+  // Exchange rates for currency conversion
+  const { convert, selectedCurrency, setSelectedCurrency, lastSync } = useExchangeRates();
 
   const filterDropdownRef = useRef<HTMLDivElement>(null);
   const [showPortfolioMenu, setShowPortfolioMenu] = useState(false);
@@ -132,56 +230,128 @@ export default function PortfolioPage() {
   const [selectedPositions, setSelectedPositions] = useState<Set<string>>(new Set());
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
 
-  // Load saved preferences for portfolio
+  // Load saved preferences for portfolio (use first selected portfolio for single-portfolio mode preferences)
   useEffect(() => {
-    if (selectedPortfolio) {
-      const savedFilter = localStorage.getItem(`portfolio-filter-${selectedPortfolio.id}`);
+    if (selectedPortfolioIds.length > 0) {
+      const firstPortfolioId = selectedPortfolioIds[0];
+      const savedFilter = localStorage.getItem(`portfolio-filter-${firstPortfolioId}`);
       setHideSmallAssets(savedFilter === 'true');
 
-      const savedWalletCollapsed = localStorage.getItem(`wallet-collapsed-${selectedPortfolio.id}`);
+      const savedWalletCollapsed = localStorage.getItem(`wallet-collapsed-${firstPortfolioId}`);
       setWalletCollapsed(savedWalletCollapsed === 'true');
     }
-  }, [selectedPortfolio?.id]);
+  }, [selectedPortfolioIds]);
 
   // Save filter preference when changed
   useEffect(() => {
-    if (selectedPortfolio) {
-      localStorage.setItem(`portfolio-filter-${selectedPortfolio.id}`, String(hideSmallAssets));
+    if (selectedPortfolioIds.length > 0) {
+      const firstPortfolioId = selectedPortfolioIds[0];
+      localStorage.setItem(`portfolio-filter-${firstPortfolioId}`, String(hideSmallAssets));
     }
-  }, [hideSmallAssets, selectedPortfolio?.id]);
+  }, [hideSmallAssets, selectedPortfolioIds]);
 
   // Save wallet collapsed preference when changed
   useEffect(() => {
-    if (selectedPortfolio) {
-      localStorage.setItem(`wallet-collapsed-${selectedPortfolio.id}`, String(walletCollapsed));
+    if (selectedPortfolioIds.length > 0) {
+      const firstPortfolioId = selectedPortfolioIds[0];
+      localStorage.setItem(`wallet-collapsed-${firstPortfolioId}`, String(walletCollapsed));
     }
-  }, [walletCollapsed, selectedPortfolio?.id]);
+  }, [walletCollapsed, selectedPortfolioIds]);
+
+  // Load selected currency from localStorage on mount
+  useEffect(() => {
+    const savedCurrency = localStorage.getItem('selected-currency');
+    if (savedCurrency && selectedCurrency !== savedCurrency) {
+      setSelectedCurrency(savedCurrency);
+    }
+  }, []);
+
+  // Save selected currency to localStorage when changed
+  useEffect(() => {
+    localStorage.setItem('selected-currency', selectedCurrency);
+  }, [selectedCurrency]);
+
+  // Load sorting preference from localStorage on mount
+  const sortLoadedRef = useRef(false);
 
   useEffect(() => {
+    if (sortLoadedRef.current) return;
+    sortLoadedRef.current = true;
+
+    const savedSortField = localStorage.getItem('portfolio-sort-field') as SortField;
+    const savedSortOrder = localStorage.getItem('portfolio-sort-order') as SortOrder;
+
+    if (savedSortField && savedSortOrder) {
+      setSortField(savedSortField);
+      setSortOrder(savedSortOrder);
+    }
+  }, []);
+
+  // Save sorting preference to localStorage when changed (but not on initial load)
+  useEffect(() => {
+    if (!sortLoadedRef.current) return; // Don't save until after we've loaded
+
+    localStorage.setItem('portfolio-sort-field', sortField);
+    localStorage.setItem('portfolio-sort-order', sortOrder);
+  }, [sortField, sortOrder]);
+
+  // Save selected portfolio IDs to localStorage when changed (backup for direct changes)
+  useEffect(() => {
+    // Only save if we have actual selections (don't clear on initial load)
+    if (selectedPortfolioIds.length > 0) {
+      localStorage.setItem('selected-portfolio-ids', JSON.stringify(selectedPortfolioIds));
+    }
+    // Don't remove localStorage when empty - that happens only in fetchSelectedPortfolios when explicitly clearing
+  }, [selectedPortfolioIds]);
+
+  useEffect(() => {
+    // Prevent double initialization in React StrictMode
+    if (hasInitialized.current) return;
+    hasInitialized.current = true;
+
     fetchPortfolios();
   }, []);
 
   useEffect(() => {
-    if (selectedPortfolio) {
-      fetchSummary(selectedPortfolio.id);
-      fetchSyncStatus(selectedPortfolio.id);
-      fetchQuotes(selectedPortfolio.positions.map(p => p.symbol));
+    if (selectedPortfolios.length > 0) {
+      // For multi-portfolio, we don't need separate fetchSummary/fetchSyncStatus
+      // as they're already calculated in fetchSelectedPortfolios
+      const allSymbols = [...new Set(selectedPortfolios.flatMap(p => p.positions.map(pos => pos.symbol)))];
+      fetchQuotes(allSymbols);
     }
-  }, [selectedPortfolio]);
+  }, [selectedPortfolios]);
 
-  // Reset pagination when portfolio changes or filter changes
+  // Reset pagination when portfolio selection or filter changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedPortfolio?.id, hideSmallAssets]);
+  }, [selectedPortfolioIds, hideSmallAssets]);
+
+  // Auto-sort by portfolio when multiple portfolios selected (only on initial load, not when user has saved preference)
+  useEffect(() => {
+    // Check if user has a saved sorting preference
+    const hasSavedSortPreference = localStorage.getItem('portfolio-sort-field') !== null;
+
+    // Only auto-sort if user doesn't have a saved preference
+    if (!hasSavedSortPreference) {
+      if (selectedPortfolioIds.length > 1 && sortField !== "portfolioName") {
+        setSortField("portfolioName");
+        setSortOrder("asc");
+      } else if (selectedPortfolioIds.length === 1 && sortField === "portfolioName") {
+        setSortField("symbol");
+        setSortOrder("asc");
+      }
+    }
+  }, [selectedPortfolioIds.length]); // Only trigger on count change
 
   // Update quotes every 30 seconds
   useEffect(() => {
-    if (!selectedPortfolio) return;
+    if (selectedPortfolios.length === 0) return;
     const interval = setInterval(() => {
-      fetchQuotes(selectedPortfolio.positions.map(p => p.symbol));
+      const allSymbols = [...new Set(selectedPortfolios.flatMap(p => p.positions.map(pos => pos.symbol)))];
+      fetchQuotes(allSymbols);
     }, 30000);
     return () => clearInterval(interval);
-  }, [selectedPortfolio]);
+  }, [selectedPortfolios]);
 
   // Close filter dropdown and portfolio menu when clicking outside
   useEffect(() => {
@@ -200,6 +370,52 @@ export default function PortfolioPage() {
     }
   }, [showFilterDropdown, showPortfolioMenu]);
 
+  // Recalculate summary when currency changes
+  useEffect(() => {
+    if (selectedPortfolios.length > 0) {
+      calculateSummary(selectedPortfolios);
+    }
+  }, [selectedCurrency]);
+
+  // Calculate aggregated summary across selected portfolios
+  function calculateSummary(portfolios: PortfolioWithPositions[]) {
+    if (portfolios.length === 0) {
+      setSummary(null);
+      return;
+    }
+
+    let totalValue = 0;
+    let totalPnL = 0;
+    let totalPnLPercent = 0;
+    let positionCount = 0;
+
+    portfolios.forEach((portfolio) => {
+      portfolio.positions.forEach((position) => {
+        const marketValue = position.marketValue || 0;
+        const pnl = position.unrealizedPnl || 0;
+        const currency = position.currency || 'USD';
+
+        // Convert to selected currency
+        const convertedValue = convert(marketValue, currency);
+        const convertedPnL = convert(pnl, currency);
+
+        totalValue += convertedValue;
+        totalPnL += convertedPnL;
+        positionCount++;
+      });
+    });
+
+    // Calculate overall P&L percentage
+    totalPnLPercent = totalValue > 0 ? (totalPnL / (totalValue - totalPnL)) * 100 : 0;
+
+    setSummary({
+      totalValue,
+      totalPnL,
+      totalPnLPercent,
+      positionCount,
+    });
+  }
+
   async function fetchPortfolios() {
     try {
       const token = getAccessToken();
@@ -217,9 +433,38 @@ export default function PortfolioPage() {
       if (res.ok) {
         const data = await res.json();
         setPortfolios(data);
-        if (data.length > 0) {
+
+        // Check if there are saved portfolio IDs in localStorage
+        const savedPortfolioIds = localStorage.getItem('selected-portfolio-ids');
+
+        let idsToFetch: string[] = [];
+
+        if (savedPortfolioIds) {
+          try {
+            const savedIds = JSON.parse(savedPortfolioIds);
+
+            if (Array.isArray(savedIds) && savedIds.length > 0) {
+              // Validate that the saved IDs still exist
+              const validIds = savedIds.filter((id: string) => data.some((p: Portfolio) => p.id === id));
+
+              if (validIds.length > 0) {
+                idsToFetch = validIds;
+              }
+            }
+          } catch (e) {
+            console.error('Failed to parse saved portfolio IDs:', e);
+          }
+        }
+
+        // If no valid saved IDs, auto-select default portfolio
+        if (idsToFetch.length === 0 && data.length > 0) {
           const defaultPortfolio = data.find((p: Portfolio) => p.isDefault) || data[0];
-          await fetchPortfolioDetails(defaultPortfolio.id);
+          idsToFetch = [defaultPortfolio.id];
+        }
+
+        // Fetch the portfolios
+        if (idsToFetch.length > 0) {
+          await fetchSelectedPortfolios(idsToFetch);
         }
       }
     } catch (error) {
@@ -229,23 +474,63 @@ export default function PortfolioPage() {
     }
   }
 
-  async function fetchPortfolioDetails(portfolioId: string) {
+  // Fetch multiple portfolios using bulk endpoint
+  async function fetchSelectedPortfolios(ids: string[]) {
+    if (ids.length === 0) {
+      setSelectedPortfolios([]);
+      setSelectedPortfolioIds([]);
+      setSummary(null);
+      setSyncStatus(null);
+      localStorage.removeItem('selected-portfolio-ids');
+      return;
+    }
+
     try {
       const token = getAccessToken();
       if (!token) return;
-      const res = await fetch(`${PORTFOLIO_API}/portfolios/${portfolioId}`, {
+
+      setLoading(true);
+      const res = await fetch(`${PORTFOLIO_API}/portfolios/bulk?ids=${ids.join(",")}`, {
         credentials: "include",
         headers: {
           "Authorization": `Bearer ${token}`,
         },
       });
+
       if (res.ok) {
         const data = await res.json();
-        setSelectedPortfolio(data);
+        setSelectedPortfolios(data);
+        setSelectedPortfolioIds(ids);
+
+        // Save to localStorage immediately
+        localStorage.setItem('selected-portfolio-ids', JSON.stringify(ids));
+
+        // Calculate summary immediately (without waiting for quotes)
+        calculateSummary(data);
+
+        // Set loading to false early so UI shows faster
+        setLoading(false);
+
+        // Fetch quotes in background (non-blocking)
+        const allSymbols = [...new Set(data.flatMap((p: PortfolioWithPositions) => p.positions.map((pos) => pos.symbol)))] as string[];
+
+        if (allSymbols.length > 0) {
+          // Don't await - fetch in background
+          fetchQuotes(allSymbols).catch(err => {
+            console.error('Failed to fetch quotes:', err);
+          });
+        }
       }
     } catch (error) {
       console.error("Failed to fetch portfolio details:", error);
+    } finally {
+      setLoading(false);
     }
+  }
+
+  // Legacy function for single portfolio (kept for backwards compatibility)
+  async function fetchPortfolioDetails(portfolioId: string) {
+    await fetchSelectedPortfolios([portfolioId]);
   }
 
   async function fetchSummary(portfolioId: string) {
@@ -288,15 +573,33 @@ export default function PortfolioPage() {
 
   async function fetchQuotes(symbols: string[]) {
     if (symbols.length === 0) return;
+
+    // Filter out symbols we already have recent quotes for (cache for 30 seconds)
+    const now = Date.now();
+    const staleSymbols = symbols.filter(symbol => {
+      const existingQuote = quotes.get(symbol);
+      if (!existingQuote) return true;
+      // Quote is stale if older than 30 seconds
+      const quoteAge = now - new Date(existingQuote.timestamp).getTime();
+      return quoteAge > 30000;
+    });
+
+    if (staleSymbols.length === 0) {
+      return;
+    }
+
     try {
-      const res = await fetch(`${MARKET_DATA_API}/market-data/quotes?symbols=${symbols.join(",")}`);
+      const res = await fetch(`${MARKET_DATA_API}/market-data/quotes?symbols=${staleSymbols.join(",")}`);
       if (res.ok) {
         const data = await res.json();
-        const quotesMap = new Map<string, Quote>();
-        data.forEach((quote: Quote) => {
-          quotesMap.set(quote.symbol, quote);
+        // Update quotes map with new data
+        setQuotes(prev => {
+          const newMap = new Map(prev);
+          data.forEach((quote: Quote) => {
+            newMap.set(quote.symbol, quote);
+          });
+          return newMap;
         });
-        setQuotes(quotesMap);
       }
     } catch (error) {
       console.error("Failed to fetch quotes:", error);
@@ -332,13 +635,16 @@ export default function PortfolioPage() {
   }
 
   async function triggerSync() {
-    if (!selectedPortfolio) return;
+    // Only allow sync for single portfolio selection
+    if (selectedPortfolioIds.length !== 1) return;
+
+    const portfolioId = selectedPortfolioIds[0];
 
     setSyncing(true);
     try {
       const token = getAccessToken();
       if (!token) return;
-      const res = await fetch(`${PORTFOLIO_API}/portfolios/${selectedPortfolio.id}/sync`, {
+      const res = await fetch(`${PORTFOLIO_API}/portfolios/${portfolioId}/sync`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -347,8 +653,7 @@ export default function PortfolioPage() {
       });
 
       if (res.ok) {
-        await fetchPortfolioDetails(selectedPortfolio.id);
-        await fetchSummary(selectedPortfolio.id);
+        await fetchSelectedPortfolios([portfolioId]);
       }
     } catch (error) {
       console.error("Failed to sync portfolio:", error);
@@ -358,7 +663,11 @@ export default function PortfolioPage() {
   }
 
   async function deletePortfolio() {
-    if (!selectedPortfolio) return;
+    // Only allow delete for single portfolio selection
+    if (selectedPortfolioIds.length !== 1) return;
+
+    const portfolioId = selectedPortfolioIds[0];
+    const portfolio = selectedPortfolios[0];
 
     try {
       const token = getAccessToken();
@@ -367,7 +676,7 @@ export default function PortfolioPage() {
         return;
       }
 
-      const res = await fetch(`${PORTFOLIO_API}/portfolios/${selectedPortfolio.id}`, {
+      const res = await fetch(`${PORTFOLIO_API}/portfolios/${portfolioId}`, {
         method: "DELETE",
         headers: {
           "Authorization": `Bearer ${token}`,
@@ -377,7 +686,8 @@ export default function PortfolioPage() {
 
       if (res.ok) {
         setShowDeletePortfolioModal(false);
-        setSelectedPortfolio(null);
+        setSelectedPortfolioIds([]);
+        setSelectedPortfolios([]);
         setSummary(null);
         setSyncStatus(null);
         await fetchPortfolios();
@@ -393,10 +703,14 @@ export default function PortfolioPage() {
   }
 
   async function updatePosition(positionId: string, updates: { avgCost?: number; quantity?: number }) {
+    if (selectedPortfolioIds.length === 0) return false;
+
+    const portfolioId = selectedPortfolioIds[0]; // Use first selected portfolio
+
     try {
       const token = getAccessToken();
       if (!token) return;
-      const res = await fetch(`${PORTFOLIO_API}/portfolios/${selectedPortfolio?.id}/positions/${positionId}`, {
+      const res = await fetch(`${PORTFOLIO_API}/portfolios/${portfolioId}/positions/${positionId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -406,9 +720,8 @@ export default function PortfolioPage() {
         body: JSON.stringify(updates),
       });
 
-      if (res.ok && selectedPortfolio) {
-        await fetchPortfolioDetails(selectedPortfolio.id);
-        await fetchSummary(selectedPortfolio.id);
+      if (res.ok) {
+        await fetchSelectedPortfolios(selectedPortfolioIds);
         return true;
       }
       return false;
@@ -432,8 +745,9 @@ export default function PortfolioPage() {
   };
 
   const toggleSelectAll = () => {
-    if (!selectedPortfolio) return;
-    const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(selectedPortfolio.positions)));
+    const allPositions = getAllPositions();
+    if (allPositions.length === 0) return;
+    const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(allPositions)));
 
     if (filteredPositions.length === 0) return;
 
@@ -456,15 +770,17 @@ export default function PortfolioPage() {
   };
 
   const isAllSelected = () => {
-    if (!selectedPortfolio) return false;
-    const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(selectedPortfolio.positions)));
+    const allPositions = getAllPositions();
+    if (allPositions.length === 0) return false;
+    const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(allPositions)));
     if (filteredPositions.length === 0) return false;
     return filteredPositions.every(p => selectedPositions.has(p.id));
   };
 
   const isSomeSelected = () => {
-    if (!selectedPortfolio) return false;
-    const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(selectedPortfolio.positions)));
+    const allPositions = getAllPositions();
+    if (allPositions.length === 0) return false;
+    const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(allPositions)));
     return filteredPositions.some(p => selectedPositions.has(p.id));
   };
 
@@ -489,10 +805,7 @@ export default function PortfolioPage() {
         const data = await res.json();
         setSelectedPositions(new Set());
         setShowBatchDeleteConfirm(false);
-        if (selectedPortfolio) {
-          await fetchPortfolioDetails(selectedPortfolio.id);
-          await fetchSummary(selectedPortfolio.id);
-        }
+        await fetchSelectedPortfolios(selectedPortfolioIds);
       }
     } catch (error) {
       console.error("Failed to batch delete positions:", error);
@@ -509,6 +822,23 @@ export default function PortfolioPage() {
     }
   };
 
+  // Flatten positions from all selected portfolios and add portfolio name
+  const getAllPositions = (): Position[] => {
+    const allPositions: Position[] = [];
+
+    selectedPortfolios.forEach((portfolio) => {
+      portfolio.positions.forEach((position) => {
+        allPositions.push({
+          ...position,
+          portfolioName: portfolio.name,
+          portfolioId: portfolio.id,
+        });
+      });
+    });
+
+    return allPositions;
+  };
+
   // Filter positions based on market value
   const getFilteredPositions = (positions: Position[]): Position[] => {
     if (!hideSmallAssets) return positions;
@@ -523,6 +853,7 @@ export default function PortfolioPage() {
 
   const getSortedPositions = (positions: Position[]): Position[] => {
     if (!positions) return [];
+
     return [...positions].sort((a, b) => {
       let aValue: number | string;
       let bValue: number | string;
@@ -531,6 +862,10 @@ export default function PortfolioPage() {
         case "symbol":
           aValue = a.symbol.toLowerCase();
           bValue = b.symbol.toLowerCase();
+          break;
+        case "portfolioName":
+          aValue = (a.portfolioName || '').toLowerCase();
+          bValue = (b.portfolioName || '').toLowerCase();
           break;
         case "currentPrice":
           aValue = a.currentPrice ?? 0;
@@ -541,18 +876,22 @@ export default function PortfolioPage() {
           bValue = b.marketValue ?? 0;
           break;
         case "unrealizedPnl":
-          aValue = a.unrealizedPnl ?? 0;
-          bValue = b.unrealizedPnl ?? 0;
+          // Convert both values to selected currency before comparing
+          const aCurrency = a.currency || 'USD';
+          const bCurrency = b.currency || 'USD';
+          aValue = convert(a.unrealizedPnl ?? 0, aCurrency);
+          bValue = convert(b.unrealizedPnl ?? 0, bCurrency);
           break;
         case "holdingsPct":
           aValue = ((a.marketValue ?? 0) / (summary?.totalValue ?? 1)) * 100;
           bValue = ((b.marketValue ?? 0) / (summary?.totalValue ?? 1)) * 100;
           break;
         case "todayPnl":
-          const aQuote = quotes.get(a.symbol);
-          const bQuote = quotes.get(b.symbol);
-          aValue = aQuote?.change24h ? aQuote.change24h * a.quantity : 0;
-          bValue = bQuote?.change24h ? bQuote.change24h * b.quantity : 0;
+          // Convert today's PnL to selected currency before comparing
+          const aTodayCurrency = a.currency || 'USD';
+          const bTodayCurrency = b.currency || 'USD';
+          aValue = convert(a.todayPnl ?? 0, aTodayCurrency);
+          bValue = convert(b.todayPnl ?? 0, bTodayCurrency);
           break;
         default:
           return 0;
@@ -604,23 +943,17 @@ export default function PortfolioPage() {
 
       {portfolios.length > 0 && (
         <div className="mb-6 flex items-center gap-4">
-          <div className="relative">
-            <select
-              value={selectedPortfolio?.id || ""}
-              onChange={(e) => fetchPortfolioDetails(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 pr-10 dark:border-slate-700 dark:bg-slate-800 dark:text-white appearance-none"
-            >
-              {portfolios.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} {p.isDefault && "(Default)"}
-                </option>
-              ))}
-            </select>
-            <div className="pointer-events-none absolute right-0 top-0 flex h-full items-center px-3 text-slate-500">
-              <ChevronDown className="w-4 h-4" />
-            </div>
-          </div>
-          {selectedPortfolio && (
+          <MultiPortfolioSelect
+            portfolios={portfolios}
+            selectedIds={selectedPortfolioIds}
+            onSelectionChange={(ids) => fetchSelectedPortfolios(ids)}
+          />
+          <CurrencySelector
+            selectedCurrency={selectedCurrency}
+            onCurrencyChange={setSelectedCurrency}
+            lastSync={lastSync}
+          />
+          {selectedPortfolioIds.length === 1 && (
             <div className="relative" ref={portfolioMenuRef}>
               <button
                 onClick={() => setShowPortfolioMenu(!showPortfolioMenu)}
@@ -652,7 +985,7 @@ export default function PortfolioPage() {
           >
             {syncing ? "Syncing..." : "Sync"}
           </button>
-          {selectedPortfolio && (
+          {selectedPortfolioIds.length === 1 && (
             <button
               onClick={() => setShowSyncSettings(true)}
               className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -661,7 +994,7 @@ export default function PortfolioPage() {
               <Settings className="w-4 h-4" />
             </button>
           )}
-          {selectedPortfolio && (
+          {selectedPortfolioIds.length === 1 && (
             <div className="relative" ref={filterDropdownRef}>
               <button
                 onClick={() => setShowFilterDropdown(!showFilterDropdown)}
@@ -698,7 +1031,7 @@ export default function PortfolioPage() {
                       </div>
                     </label>
                     {hideSmallAssets && (() => {
-                      const hiddenCount = selectedPortfolio.positions.filter(p => {
+                      const hiddenCount = getAllPositions().filter(p => {
                         const quote = quotes.get(p.symbol);
                         const currentPrice = quote?.price || p.currentPrice;
                         const marketValue = currentPrice ? p.quantity * currentPrice : p.marketValue;
@@ -720,18 +1053,18 @@ export default function PortfolioPage() {
         </div>
       )}
 
-      {summary && selectedPortfolio && (
+      {summary && selectedPortfolioIds.length > 0 && (
         <div className="mb-8 grid gap-4 md:grid-cols-4">
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-sm text-slate-600 dark:text-slate-400">Total Value</p>
+            <p className="text-sm text-slate-600 dark:text-slate-400">Total Value ({selectedCurrency})</p>
             <p className="text-2xl font-bold text-slate-900 dark:text-white">
-              {"$"}{summary.totalValue.toLocaleString()}
+              {getCurrencySymbol(selectedCurrency)}{summary.totalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-sm text-slate-600 dark:text-slate-400">Total P&L</p>
+            <p className="text-sm text-slate-600 dark:text-slate-400">Total P&L ({selectedCurrency})</p>
             <p className={"text-2xl font-bold " + (summary.totalPnL >= 0 ? "text-green-600" : "text-red-600")}>
-              {summary.totalPnL >= 0 ? "+" : ""}${summary.totalPnL.toLocaleString()}
+              {summary.totalPnL >= 0 ? "+" : ""}{getCurrencySymbol(selectedCurrency)}{summary.totalPnL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -792,7 +1125,7 @@ export default function PortfolioPage() {
         </div>
       )}
 
-      {selectedPortfolio && (
+      {selectedPortfolioIds.length === 1 && (
         <div className="mb-4 flex justify-end">
           <button
             onClick={() => setShowAddPositionModal(true)}
@@ -803,15 +1136,18 @@ export default function PortfolioPage() {
         </div>
       )}
 
-      {selectedPortfolio && (
+      {selectedPortfolioIds.length > 0 && (
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
             <div className="flex items-center gap-4">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-                {selectedPortfolio.name} - {selectedPortfolio.positions.some(p => p.source === "BROKER_SYNC") ? "Synced" : "Manual"}
+                {selectedPortfolioIds.length === 1
+                  ? `${selectedPortfolios[0].name} - ${getAllPositions().some(p => p.source === "BROKER_SYNC") ? "Synced" : "Manual"}`
+                  : `${selectedPortfolioIds.length} Portfolios - ${getAllPositions().some(p => p.source === "BROKER_SYNC") ? "Synced" : "Manual"}`
+                }
               </h2>
               {hideSmallAssets && (() => {
-                const hiddenCount = selectedPortfolio.positions.filter(p => {
+                const hiddenCount = getAllPositions().filter(p => {
                   const quote = quotes.get(p.symbol);
                   const currentPrice = quote?.price || p.currentPrice;
                   const marketValue = currentPrice ? p.quantity * currentPrice : p.marketValue;
@@ -825,7 +1161,7 @@ export default function PortfolioPage() {
               })()}
             </div>
             <span className="text-sm text-slate-500 dark:text-slate-400">
-              {getFilteredPositions(selectedPortfolio.positions).length} position{getFilteredPositions(selectedPortfolio.positions).length !== 1 ? "s" : ""}
+              {getFilteredPositions(getAllPositions()).length} position{getFilteredPositions(getAllPositions()).length !== 1 ? "s" : ""}
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -869,6 +1205,17 @@ export default function PortfolioPage() {
                       className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-700"
                     />
                   </th>
+                  {selectedPortfolioIds.length > 1 && (
+                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
+                      <button
+                        onClick={() => handleSort("portfolioName")}
+                        className="group flex items-center gap-1 hover:text-slate-700 dark:hover:text-slate-300"
+                      >
+                        Portfolio
+                        <SortIndicator field="portfolioName" currentField={sortField} order={sortOrder} />
+                      </button>
+                    </th>
+                  )}
                   <th className="px-4 py-3 text-left text-xs font-medium uppercase text-slate-500 dark:text-slate-400">
                     <button
                       onClick={() => handleSort("symbol")}
@@ -928,25 +1275,40 @@ export default function PortfolioPage() {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              <tbody key={`sort-${sortField}-${sortOrder}`} className="divide-y divide-slate-200 dark:divide-slate-800">
                 {(() => {
-                  const filteredPositions = getFilteredPositions(selectedPortfolio.positions);
+                  const allPositions = getAllPositions();
+                  const filteredPositions = getFilteredPositions(allPositions);
+                  const sortedPositions = getSortedPositions(filteredPositions);
+                  const paginatedPositions = getPaginatedPositions(sortedPositions);
+
+
                   const filteredTotalValue = filteredPositions.reduce((sum, p) => {
                     const quote = quotes.get(p.symbol);
                     const price = quote?.price || p.currentPrice;
-                    return sum + (price ? p.quantity * price : (p.marketValue || 0));
+                    const value = price ? p.quantity * price : (p.marketValue || 0);
+                    const positionCurrency = p.currency || 'USD';
+                    return sum + convert(value, positionCurrency);
                   }, 0);
 
-                  return getPaginatedPositions(getSortedPositions(filteredPositions)).map((position) => {
+                  return paginatedPositions.map((position) => {
                     const quote = quotes.get(position.symbol);
                     const currentPrice = quote?.price || position.currentPrice;
                     const marketValue = currentPrice ? position.quantity * currentPrice : position.marketValue;
                     const holdingsPct = filteredTotalValue > 0 ? ((marketValue || 0) / filteredTotalValue) * 100 : 0;
-                    const todayPnl = quote?.change24h ? quote.change24h * position.quantity : 0;
-                  const todayPnlPercent = quote?.changePercent24h || 0;
-                  const unrealizedPnl = currentPrice && position.avgCost
-                    ? (currentPrice - position.avgCost) * position.quantity
-                    : position.unrealizedPnl;
+
+                    // Get position's currency and convert all values to selected currency
+                    const positionCurrency = position.currency || 'USD';
+                    const convertedMarketValue = convert(marketValue || 0, positionCurrency);
+                    const convertedCurrentPrice = convert(currentPrice || 0, positionCurrency);
+                    const convertedAvgCost = convert(position.avgCost, positionCurrency);
+                    const convertedTodayPnl = convert(position.todayPnl || 0, positionCurrency);
+                    const convertedUnrealizedPnl = convert(position.unrealizedPnl || 0, positionCurrency);
+
+                    const todayPnlPercent = position.todayPnlPercent ?? 0;
+                    const unrealizedPnlPercent = position.avgCost > 0
+                      ? ((convertedUnrealizedPnl / (convertedAvgCost * position.quantity)) * 100)
+                      : 0;
 
                   return (
                     <tr key={position.id} className={`hover:bg-slate-50 dark:hover:bg-slate-800 ${selectedPositions.has(position.id) ? "bg-blue-50 dark:bg-blue-900/20" : ""}`}>
@@ -958,13 +1320,34 @@ export default function PortfolioPage() {
                           className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-700"
                         />
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-900 dark:text-white">
-                        {position.symbol}
+                      {selectedPortfolioIds.length > 1 && (
+                        <td className="px-4 py-3">
+                          {position.portfolioId && (
+                            <span
+                              className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getPortfolioColor(position.portfolioId).bg} ${getPortfolioColor(position.portfolioId).text} ${getPortfolioColor(position.portfolioId).darkBg} ${getPortfolioColor(position.portfolioId).darkText}`}
+                              title={position.portfolioName || 'Unknown'}
+                            >
+                              {getPortfolioShortName(position.portfolioName || 'Unknown')}
+                            </span>
+                          )}
+                        </td>
+                      )}
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col">
+                          <span className="font-medium text-slate-900 dark:text-white">
+                            {position.name || position.symbol}
+                          </span>
+                          {position.name && (
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
+                              {position.symbol}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex flex-col items-end">
                           <span className="font-medium text-slate-900 dark:text-white">
-                            {marketValue ? "$" + marketValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-"}
+                            {convertedMarketValue > 0 ? getCurrencySymbol(selectedCurrency) + convertedMarketValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-"}
                           </span>
                           <span className="text-xs text-slate-500 dark:text-slate-400">
                             {position.quantity.toLocaleString()} shares
@@ -974,30 +1357,28 @@ export default function PortfolioPage() {
                       <td className="px-4 py-3 text-right">
                         <div className="flex flex-col items-end">
                           <span className="text-slate-900 dark:text-white">
-                            {currentPrice ? "$" + currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-"}
+                            {convertedCurrentPrice > 0 ? getCurrencySymbol(selectedCurrency) + convertedCurrentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-"}
                           </span>
                           <span className="text-xs text-slate-500 dark:text-slate-400">
-                            Avg ${position.avgCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            Avg {getCurrencySymbol(selectedCurrency)}{convertedAvgCost.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </span>
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">
                         {holdingsPct > 0 ? holdingsPct.toFixed(2) + "%" : "-"}
                       </td>
-                      <td className={"px-4 py-3 text-right font-medium " + (todayPnl >= 0 ? "text-green-600" : "text-red-600")}>
-                        {todayPnl !== 0 ? (
-                          <div className="flex flex-col items-end">
-                            <span>{todayPnl >= 0 ? "+" : ""}${todayPnl.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                            <span className="text-xs opacity-75">{todayPnlPercent >= 0 ? "+" : ""}{todayPnlPercent.toFixed(2)}%</span>
-                          </div>
-                        ) : "-"}
+                      <td className={"px-4 py-3 text-right font-medium " + (convertedTodayPnl >= 0 ? "text-green-600" : "text-red-600")}>
+                        <div className="flex flex-col items-end">
+                          <span>{convertedTodayPnl >= 0 ? "+" : ""}{getCurrencySymbol(selectedCurrency)}{convertedTodayPnl.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                          <span className="text-xs opacity-75">{todayPnlPercent >= 0 ? "+" : ""}{todayPnlPercent.toFixed(2)}%</span>
+                        </div>
                       </td>
-                      <td className={"px-4 py-3 text-right font-medium " + ((unrealizedPnl ?? 0) >= 0 ? "text-green-600" : "text-red-600")}>
-                        {unrealizedPnl != null ? (
+                      <td className={"px-4 py-3 text-right font-medium " + (convertedUnrealizedPnl >= 0 ? "text-green-600" : "text-red-600")}>
+                        {convertedUnrealizedPnl !== 0 ? (
                           <div className="flex flex-col items-end">
-                            <span>{(unrealizedPnl ?? 0) >= 0 ? "+" : ""}${unrealizedPnl.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <span>{convertedUnrealizedPnl >= 0 ? "+" : ""}{getCurrencySymbol(selectedCurrency)}{convertedUnrealizedPnl.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                             {position.avgCost > 0 ? (
-                              <span className="text-xs opacity-75">{unrealizedPnl >= 0 ? "+" : ""}{((unrealizedPnl / (position.avgCost * position.quantity)) * 100).toFixed(2)}%</span>
+                              <span className="text-xs opacity-75">{unrealizedPnlPercent >= 0 ? "+" : ""}{unrealizedPnlPercent.toFixed(2)}%</span>
                             ) : (
                               <span className="text-xs opacity-75">-</span>
                             )}
@@ -1020,11 +1401,11 @@ export default function PortfolioPage() {
                   );
                   });
                 })()}
-                {getFilteredPositions(selectedPortfolio.positions).length === 0 && (
+                {getFilteredPositions(getAllPositions()).length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
                       {hideSmallAssets
-                        ? `No positions with market value ≥ $1. ${selectedPortfolio.positions.length > 0 ? 'Uncheck "Hide assets &lt; $1" to see all positions.' : ''}`
+                        ? `No positions with market value ≥ $1. ${getAllPositions().length > 0 ? 'Uncheck "Hide assets &lt; $1" to see all positions.' : ''}`
                         : 'No positions yet. Click "Add Position" to get started.'}
                     </td>
                   </tr>
@@ -1034,8 +1415,8 @@ export default function PortfolioPage() {
           </div>
 
           {/* Pagination */}
-          {getFilteredPositions(selectedPortfolio.positions).length > ITEMS_PER_PAGE && (() => {
-            const filteredPositions = getFilteredPositions(selectedPortfolio.positions);
+          {getFilteredPositions(getAllPositions()).length > ITEMS_PER_PAGE && (() => {
+            const filteredPositions = getFilteredPositions(getAllPositions());
             const totalPages = getTotalPages(filteredPositions);
             let startPage = 1;
             let endPage = totalPages;
@@ -1128,36 +1509,36 @@ export default function PortfolioPage() {
         </div>
       )}
 
-      {showAddPositionModal && selectedPortfolio && (
+      {showAddPositionModal && selectedPortfolioIds.length === 1 && (
         <AddPositionModal
-          portfolioId={selectedPortfolio.id}
+          portfolioId={selectedPortfolioIds[0]}
           onClose={() => setShowAddPositionModal(false)}
           onAdded={() => {
             setShowAddPositionModal(false);
-            fetchPortfolioDetails(selectedPortfolio.id);
+            fetchSelectedPortfolios(selectedPortfolioIds);
           }}
         />
       )}
 
-      {showSyncSettings && selectedPortfolio && (
+      {showSyncSettings && selectedPortfolioIds.length === 1 && (
         <PortfolioSyncSettings
-          portfolioId={selectedPortfolio.id}
-          portfolioName={selectedPortfolio.name}
+          portfolioId={selectedPortfolioIds[0]}
+          portfolioName={selectedPortfolios[0].name}
           onClose={() => {
             setShowSyncSettings(false);
-            fetchPortfolioDetails(selectedPortfolio.id);
-            fetchSummary(selectedPortfolio.id);
-            fetchSyncStatus(selectedPortfolio.id);
+            fetchSelectedPortfolios(selectedPortfolioIds);
+            fetchSummary(selectedPortfolioIds[0]);
+            fetchSyncStatus(selectedPortfolioIds[0]);
           }}
         />
       )}
 
-      {showDeletePortfolioModal && selectedPortfolio && (
+      {showDeletePortfolioModal && selectedPortfolioIds.length === 1 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
           <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-lg dark:bg-slate-900">
             <h2 className="mb-4 text-xl font-bold text-slate-900 dark:text-white">Delete Portfolio</h2>
             <p className="mb-6 text-slate-600 dark:text-slate-400">
-              Are you sure you want to delete <span className="font-semibold text-slate-900 dark:text-white">{selectedPortfolio.name}</span>? This action cannot be undone and all positions will be permanently deleted.
+              Are you sure you want to delete <span className="font-semibold text-slate-900 dark:text-white">{selectedPortfolios[0].name}</span>? This action cannot be undone and all positions will be permanently deleted.
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -1202,10 +1583,10 @@ export default function PortfolioPage() {
         </div>
       )}
 
-      {showEditPositionModal && positionToEdit && selectedPortfolio && (
+      {showEditPositionModal && positionToEdit && selectedPortfolioIds.length === 1 && (
         <EditPositionModal
           position={positionToEdit}
-          portfolioId={selectedPortfolio.id}
+          portfolioId={selectedPortfolioIds[0]}
           onClose={() => {
             setShowEditPositionModal(false);
             setPositionToEdit(null);
@@ -1213,8 +1594,8 @@ export default function PortfolioPage() {
           onUpdated={() => {
             setShowEditPositionModal(false);
             setPositionToEdit(null);
-            fetchPortfolioDetails(selectedPortfolio.id);
-            fetchSummary(selectedPortfolio.id);
+            fetchSelectedPortfolios(selectedPortfolioIds);
+            fetchSummary(selectedPortfolioIds[0]);
           }}
         />
       )}
@@ -1451,6 +1832,11 @@ function EditPositionModal({ position, portfolioId, onClose, onUpdated }: {
             disabled
             className="w-full rounded-lg border border-slate-300 px-4 py-2 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
           />
+          {position.name && (
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {position.name}
+            </p>
+          )}
         </div>
 
         <div className="mb-4">
