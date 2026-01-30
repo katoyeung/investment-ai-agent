@@ -190,6 +190,7 @@ function SortIndicator({ field, currentField, order }: { field: SortField; curre
 
 export default function PortfolioPage() {
   const hasInitialized = useRef(false);
+  const ratesLoadedRef = useRef(false);
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
   // Multi-portfolio selection state
   const [selectedPortfolioIds, setSelectedPortfolioIds] = useState<string[]>([]);
@@ -208,7 +209,7 @@ export default function PortfolioPage() {
   const [quotes, setQuotes] = useState<Map<string, Quote>>(new Map());
 
   // Exchange rates for currency conversion
-  const { convert, selectedCurrency, setSelectedCurrency, lastSync } = useExchangeRates();
+  const { convert, selectedCurrency, setSelectedCurrency, lastSync, isLoading: ratesLoading } = useExchangeRates();
 
   const filterDropdownRef = useRef<HTMLDivElement>(null);
   const [showPortfolioMenu, setShowPortfolioMenu] = useState(false);
@@ -376,6 +377,19 @@ export default function PortfolioPage() {
       calculateSummary(selectedPortfolios);
     }
   }, [selectedCurrency]);
+
+  // Recalculate summary when exchange rates finish loading (for initial load)
+  useEffect(() => {
+    // Reset the ref when rates start loading
+    if (ratesLoading) {
+      ratesLoadedRef.current = false;
+    }
+    // Only recalculate when rates transition from loading to loaded
+    if (!ratesLoading && !ratesLoadedRef.current && selectedPortfolios.length > 0) {
+      ratesLoadedRef.current = true;
+      calculateSummary(selectedPortfolios);
+    }
+  }, [ratesLoading, selectedPortfolios]);
 
   // Calculate aggregated summary across selected portfolios
   function calculateSummary(portfolios: PortfolioWithPositions[]) {

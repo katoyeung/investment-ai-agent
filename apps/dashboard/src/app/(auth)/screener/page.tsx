@@ -35,8 +35,7 @@ export default function ScreenerPage() {
     };
     fetchSavedScreeners();
 
-    // Load all instruments on initial render
-    handleRunScreener({});
+    // Don't auto-load instruments on mount - wait for user to run screener
   }, []);
 
   // Filter results by search query
