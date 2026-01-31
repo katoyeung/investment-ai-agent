@@ -64,6 +64,12 @@ export class InstrumentsController {
   }
 
   @Public()
+  @Get('sector-stats')
+  async getSectorStats() {
+    return this.instrumentsService.getSectorStats();
+  }
+
+  @Public()
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.instrumentsService.findOne(Number(id));
@@ -73,12 +79,18 @@ export class InstrumentsController {
   @Post('sync')
   async syncSymbols(@Body() dto: { symbols: string[]; provider?: string }) {
     const results = await this.syncService.syncSpecificSymbols(dto.symbols, dto.provider);
-    
+
     return {
       added: results.added,
       notFound: results.notFound,
       updated: results.updated,
     };
+  }
+
+  @Public()
+  @Post('fetch-sectors')
+  async fetchSectors() {
+    return this.instrumentsService.fetchSectors();
   }
 
   @Post()
