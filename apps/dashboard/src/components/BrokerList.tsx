@@ -1,6 +1,9 @@
 'use client';
 
 import { Trash2, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { getAccessToken } from '@/lib/auth/tokens';
+
+const PORTFOLIO_API = (process.env.NEXT_PUBLIC_PORTFOLIO_API_URL as string) || 'http://localhost:3007/api';
 
 interface Broker {
   id: string;
@@ -25,8 +28,12 @@ export function BrokerList({ credentials, onUpdate }: BrokerListProps) {
     }
 
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/credentials/${id}`, {
+      const token = getAccessToken();
+      if (!token) {
+        alert('You must be logged in to delete credentials');
+        return;
+      }
+      const response = await fetch(`${PORTFOLIO_API}/credentials/${id}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,

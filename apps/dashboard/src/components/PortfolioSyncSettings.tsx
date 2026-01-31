@@ -5,6 +5,8 @@ import { X, Loader2, RefreshCw, Settings as SettingsIcon, Plus } from 'lucide-re
 import { AddBrokerModal } from './AddBrokerModal';
 import { getAccessToken } from '@/lib/auth/tokens';
 
+const PORTFOLIO_API = (process.env.NEXT_PUBLIC_PORTFOLIO_API_URL as string) || 'http://localhost:3007/api';
+
 interface BrokerCredential {
   id: string;
   broker: string;
@@ -85,9 +87,12 @@ export function PortfolioSyncSettings({
   }, [portfolioId]);
 
   useEffect(() => {
-    if (!loading && !syncStatus?.isConfigured && hasToken) {
-      fetchAvailableCredentials();
-    }
+    const fetchCredentialsIfNeeded = async () => {
+      if (!loading && !syncStatus?.isConfigured && hasToken) {
+        await fetchAvailableCredentials();
+      }
+    };
+    fetchCredentialsIfNeeded();
   }, [loading, syncStatus, hasToken]);
 
   const fetchSyncStatus = async () => {
@@ -101,7 +106,7 @@ export function PortfolioSyncSettings({
       }
 
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/portfolios/${portfolioId}/sync/status`,
+        `${PORTFOLIO_API}/portfolios/${portfolioId}/sync/status`,
         {
           headers: { 'Authorization': `Bearer ${token}` },
         }
@@ -109,16 +114,19 @@ export function PortfolioSyncSettings({
 
       if (response.ok) {
         const data = await response.json();
+        console.log('Sync status fetched:', data);
         setSyncStatus(data);
         setAutoSync(data.autoSync || false);
         setSyncInterval(data.syncInterval || 3600);
       } else if (response.status === 401) {
         console.error('Unauthorized - token may be expired');
         // Token expired, need to re-login
-        localStorage.removeItem('token');
+        localStorage.removeItem('investment-ai-access-token');
         window.location.href = '/login';
       } else {
-        console.error('Failed to fetch sync status:', response.status);
+        console.error('Failed to fetch sync status:', response.status, response.statusText);
+        const errorText = await response.text();
+        console.error('Error response:', errorText);
       }
     } catch (error) {
       console.error('Failed to fetch sync status:', error);
@@ -142,7 +150,7 @@ export function PortfolioSyncSettings({
       }
 
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/portfolios/${portfolioId}/sync`,
+        `${PORTFOLIO_API}/portfolios/${portfolioId}/sync`,
         {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` },
@@ -175,7 +183,7 @@ export function PortfolioSyncSettings({
       }
 
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/portfolios/${portfolioId}/sync/config`,
+        `${PORTFOLIO_API}/portfolios/${portfolioId}/sync/config`,
         {
           method: 'PUT',
           headers: {
@@ -199,9 +207,10 @@ export function PortfolioSyncSettings({
   };
 
   const formatSyncInterval = (seconds: number) => {
-    if (seconds < 3600) return `${seconds / 60} minutes`;
-    if (seconds < 86400) return `${seconds / 3600} hours`;
-    return `${seconds / 86400} days`;
+    if (seconds < 60) return `${seconds} seconds`;
+    if (seconds < 3600) return `${seconds / 60} minute${seconds / 60 !== 1 ? 's' : ''}`;
+    if (seconds < 86400) return `${seconds / 3600} hour${seconds / 3600 !== 1 ? 's' : ''}`;
+    return `${seconds / 86400} day${seconds / 86400 !== 1 ? 's' : ''}`;
   };
 
   const fetchAvailableCredentials = async () => {
@@ -214,7 +223,7 @@ export function PortfolioSyncSettings({
       }
 
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/credentials`,
+        `${PORTFOLIO_API}/credentials`,
         {
           headers: { 'Authorization': `Bearer ${token}` },
         }
@@ -222,13 +231,16 @@ export function PortfolioSyncSettings({
 
       if (response.ok) {
         const data = await response.json();
+        console.log('Available credentials fetched:', data);
         setAvailableCredentials(data);
         if (data.length > 0 && !selectedCredentialId) {
           setSelectedCredentialId(data[0].id);
         }
       } else if (response.status === 401) {
-        localStorage.removeItem('token');
+        localStorage.removeItem('investment-ai-access-token');
         window.location.href = '/login';
+      } else {
+        console.error('Failed to fetch credentials:', response.status, response.statusText);
       }
     } catch (error) {
       console.error('Failed to fetch credentials:', error);
@@ -239,7 +251,7 @@ export function PortfolioSyncSettings({
     try {
       // Don't send auth header - this is a public endpoint
       const response = await fetch(
-        `${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/brokers/available`
+        `${PORTFOLIO_API}/brokers/available`
       );
 
       if (response.ok) {
@@ -268,10 +280,10 @@ export function PortfolioSyncSettings({
         return;
       }
 
-      const url = `${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/portfolios/${portfolioId}/sync/config`;
+      const url = `${PORTFOLIO_API}/portfolios/${portfolioId}/sync/config`;
       console.log('=== DEBUG: Connecting broker ===');
       console.log('URL:', url);
-      console.log('Environment variable:', process.env.NEXT_PUBLIC_PORTFOLIO_API_URL);
+      console.log('Environment variable:', PORTFOLIO_API);
       console.log('Portfolio ID:', portfolioId);
       console.log('Credential ID:', selectedCredentialId);
 
@@ -304,8 +316,11 @@ export function PortfolioSyncSettings({
       console.log('Response ok:', response.ok);
 
       if (response.ok) {
+        const result = await response.json();
+        console.log('Connection successful:', result);
         alert('Broker connected successfully!');
-        fetchSyncStatus();
+        // Fetch the updated sync status to refresh the UI
+        await fetchSyncStatus();
       } else {
         const errorData = await response.json();
         console.error('Error response:', errorData);
@@ -319,9 +334,11 @@ export function PortfolioSyncSettings({
     }
   };
 
-  const handleBrokerAdded = () => {
+  const handleBrokerAdded = async () => {
     setShowAddBroker(false);
-    fetchAvailableCredentials();
+    await fetchAvailableCredentials();
+    // Also refresh sync status in case a portfolio was already connected
+    await fetchSyncStatus();
   };
 
   const getConnectedBrokers = () => {
@@ -471,6 +488,10 @@ export function PortfolioSyncSettings({
                       onChange={(e) => setSyncInterval(parseInt(e.target.value))}
                       className="w-full px-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg"
                     >
+                      <option value="60">1 minute</option>
+                      <option value="300">5 minutes</option>
+                      <option value="600">10 minutes</option>
+                      <option value="900">15 minutes</option>
                       <option value="1800">30 minutes</option>
                       <option value="3600">1 hour</option>
                       <option value="7200">2 hours</option>

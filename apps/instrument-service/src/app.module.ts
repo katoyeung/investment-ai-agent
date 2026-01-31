@@ -9,6 +9,7 @@ import { PrismaModule } from "./modules/prisma/prisma.module";
 import { AuthModule } from "./auth/auth.module";
 import { JwtAuthGuard } from "./auth/guards/jwt-auth.guard";
 import { InstrumentSyncModule } from "./modules/instrument-sync/instrument-sync.module";
+import { DataSourceProvidersModule } from "./modules/data-source-providers/data-source-providers.module";
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { InstrumentSyncModule } from "./modules/instrument-sync/instrument-sync.
     ScreenersModule,
     PricesModule,
     InstrumentSyncModule,
+    DataSourceProvidersModule,
   ],
   controllers: [],
   providers: [

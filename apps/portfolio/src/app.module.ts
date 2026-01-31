@@ -6,6 +6,7 @@ import { PortfolioModule } from "./modules/portfolio/portfolio.module";
 import { BrokerSyncModule } from "./modules/broker-sync/broker-sync.module";
 import { SyncModule } from "./modules/sync/sync.module";
 import { InstrumentModule } from "./modules/instrument/instrument.module";
+import { ExchangeRateModule } from "./modules/exchange-rate/exchange-rate.module";
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { InstrumentModule } from "./modules/instrument/instrument.module";
     BrokerSyncModule,
     SyncModule,
     InstrumentModule,
+    ExchangeRateModule,
   ],
   controllers: [],
   providers: [],

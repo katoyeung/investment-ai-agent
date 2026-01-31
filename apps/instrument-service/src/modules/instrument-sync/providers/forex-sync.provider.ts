@@ -3,6 +3,7 @@ import {
   InstrumentSyncProvider,
   RawInstrument,
   InstrumentData,
+  ProviderConfig,
 } from '../interfaces/sync-provider.interface';
 
 // Major forex pairs
@@ -23,6 +24,11 @@ const FOREX_PAIRS = [
 export class ForexSyncProvider implements InstrumentSyncProvider {
   readonly name = 'forex';
   private readonly logger = new Logger(ForexSyncProvider.name);
+
+  setConfig(config: ProviderConfig): void {
+    // Forex provider doesn't require API key for public rates
+    // Store config if needed for future use
+  }
 
   validateConfig(): boolean {
     return true; // No API key needed for public forex rates

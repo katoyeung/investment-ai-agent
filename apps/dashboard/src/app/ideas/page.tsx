@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Header } from "@/components/Header";
 import { ScanProgressModal } from "@/components/ScanProgressModal";
+import { Loader2 } from "lucide-react";
 import axios from "axios";
 import { getAccessToken } from "@/lib/auth/tokens";
 
@@ -522,9 +523,46 @@ export default function IdeasPage() {
   };
 
   const handleCloseModal = () => {
+    // Just hide the modal, but keep scanning state and jobId
+    // This allows the scan to continue in background
     setShowProgressModal(false);
-    setCurrentJobId(null);
+    // Note: Don't setScanning(false) here - scan continues running
+    // Don't clear setCurrentJobId(null) - we need it to poll for status
+  };
+
+  const handleReopenModal = () => {
+    if (currentJobId) {
+      setShowProgressModal(true);
+    }
+  };
+
+  const handleCancelScan = async () => {
+    if (!currentJobId) return;
+
+    try {
+      const token = getAccessToken();
+      if (!token) {
+        alert("Please log in first");
+        return;
+      }
+
+      // Try to cancel the job on the server
+      await axios.post(
+        `${ANALYSIS_API_URL}/ideas/job/${currentJobId}/cancel`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+    } catch (error) {
+      console.log("Cancel request failed (job might not support cancellation):", error);
+      // Continue anyway - just hide the UI
+    }
+
+    // Hide the UI regardless of whether cancellation succeeded
+    setShowProgressModal(false);
     setScanning(false);
+    setCurrentJobId(null);
   };
 
   const handleAction = async (id: string, action: "approve" | "reject") => {
@@ -597,6 +635,41 @@ export default function IdeasPage() {
     <>
       <Header />
       <main className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-6">
+        {/* Background Scan Progress Banner */}
+        {scanning && currentJobId && !showProgressModal && (
+          <div className="mb-6 rounded-lg bg-gradient-to-r from-blue-50 to-purple-50 border border-blue-200 dark:border-blue-800 p-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <div
+                onClick={handleReopenModal}
+                className="flex flex-1 cursor-pointer items-center gap-3"
+              >
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white animate-pulse">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-blue-900 dark:text-blue-300">
+                    AI Analysis Running in Background
+                  </p>
+                  <p className="text-xs text-blue-700 dark:text-blue-400">
+                    Click to view progress • Job ID: {currentJobId.slice(0, 8)}...
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="text-xs text-blue-600 dark:text-blue-400">
+                  In progress...
+                </div>
+                <button
+                  onClick={handleCancelScan}
+                  className="rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/40"
+                >
+                  Stop Scan
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Setup Guide Banner */}
         <div className="setup-guide-banner mb-6 rounded-lg bg-gradient-to-r from-blue-50 to-purple-50 border border-blue-200 dark:border-blue-800 p-4">
           <div className="flex items-start justify-between gap-4">
@@ -1257,6 +1330,7 @@ export default function IdeasPage() {
         onComplete={handleScanComplete}
         onError={handleScanError}
         onClose={handleCloseModal}
+        onCancel={handleCancelScan}
       />
     </>
   );

@@ -131,12 +131,17 @@ async function main() {
       isActive: true,
     },
     {
-      name: "FUTU",
+      name: "futu",
       type: "traditional",
-      baseUrl: "https://openapi.futunn.com",
+      baseUrl: "tcp://127.0.0.1:11111",
       authType: "certificate",
       rateLimitRpm: 300,
-      supportedFeatures: { spot: true, futures: false, options: false },
+      supportedFeatures: {
+        spot: true,
+        futures: false,
+        options: false,
+        markets: ["HK", "US", "CN", "SG", "JP"],
+      },
       isActive: true,
     },
   ];
@@ -259,6 +264,33 @@ Provide your assessment in JSON format with:
   });
 
   console.log("✅ Created prompt library");
+
+  // Update market caps for major instruments
+  const marketCapUpdates = [
+    { symbol: "AAPL", marketCap: 3300000000000 }, // $3.3T
+    { symbol: "MSFT", marketCap: 3100000000000 }, // $3.1T
+    { symbol: "GOOGL", marketCap: 2500000000000 }, // $2.5T
+    { symbol: "AMZN", marketCap: 2300000000000 }, // $2.3T
+    { symbol: "NVDA", marketCap: 3400000000000 }, // $3.4T
+    { symbol: "META", marketCap: 1300000000000 }, // $1.3T
+    { symbol: "TSLA", marketCap: 1100000000000 }, // $1.1T
+    { symbol: "AMD", marketCap: 260000000000 },   // $260B
+    { symbol: "INTC", marketCap: 180000000000 },  // $180B
+    { symbol: "NFLX", marketCap: 280000000000 },  // $280B
+    { symbol: "AVGO", marketCap: 520000000000 },  // $520B
+    { symbol: "ADBE", marketCap: 220000000000 },  // $220B
+    { symbol: "CRM", marketCap: 260000000000 },   // $260B
+    { symbol: "ORCL", marketCap: 320000000000 },  // $320B
+  ];
+
+  for (const update of marketCapUpdates) {
+    await prisma.instrument.updateMany({
+      where: { symbol: update.symbol },
+      data: { marketCap: BigInt(update.marketCap) },
+    });
+  }
+
+  console.log("✅ Updated market caps for major instruments");
 
   // Create default LLM task routing
   const models = await prisma.lLMModel.findMany();

@@ -4,6 +4,7 @@ import { BinanceConnector } from "@investment-ai/connectors";
 import { BrokerType, Position } from "@investment-ai/shared";
 import { CredentialService } from "../credential/credential.service";
 import { SyncResultDto, SyncStatusDto, UpdateSyncConfigDto } from "./dto/sync.dto";
+import { FutuConnector } from "@investment-ai/connectors";
 
 @Injectable()
 export class SyncService {
@@ -16,6 +17,7 @@ export class SyncService {
   ) {
     // Initialize connectors - store class constructors, not instances
     this.connectorMap.set(BrokerType.BINANCE, BinanceConnector);
+    this.connectorMap.set(BrokerType.FUTU, FutuConnector);
   }
 
   /**
@@ -299,7 +301,9 @@ export class SyncService {
     this.logger.debug(`Testnet: ${credentials.isTestnet}`);
 
     // Get connector
-    const ConnectorClass = this.connectorMap.get(broker);
+    // Normalize broker name to uppercase to match BrokerType enum values
+    const brokerUpper = broker.toUpperCase();
+    const ConnectorClass = this.connectorMap.get(brokerUpper as BrokerType);
     if (!ConnectorClass) {
       throw new Error(`No connector found for broker: ${broker}`);
     }

@@ -6,6 +6,9 @@ import { Plus, Settings } from 'lucide-react';
 import { Header } from '@/components/Header';
 import { BrokerList } from '@/components/BrokerList';
 import { AddBrokerModal } from '@/components/AddBrokerModal';
+import { getAccessToken } from '@/lib/auth/tokens';
+
+const PORTFOLIO_API = (process.env.NEXT_PUBLIC_PORTFOLIO_API_URL as string) || 'http://localhost:3007/api';
 
 interface Broker {
   id: string;
@@ -36,8 +39,12 @@ export default function BrokersSettingsPage() {
 
   const fetchCredentials = async () => {
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/credentials`, {
+      const token = getAccessToken();
+      if (!token) {
+        setDebugInfo('No token found');
+        return;
+      }
+      const response = await fetch(`${PORTFOLIO_API}/credentials`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -54,7 +61,7 @@ export default function BrokersSettingsPage() {
   };
 
   const fetchAvailableBrokers = async () => {
-    const apiUrl = `${process.env.NEXT_PUBLIC_PORTFOLIO_API_URL}/brokers/available`;
+    const apiUrl = `${PORTFOLIO_API}/brokers/available`;
     setDebugInfo(`Fetching from: ${apiUrl}`);
     console.log('Fetching brokers from:', apiUrl);
     try {

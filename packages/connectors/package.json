@@ -18,15 +18,19 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "test:futu": "ts-node src/futu/test-futu-connector.ts"
   },
   "dependencies": {
     "@investment-ai/shared": "workspace:*",
-    "ws": "^8.16.0",
-    "axios": "^1.6.5"
+    "axios": "^1.6.5",
+    "futu-api": "^9.6.5608",
+    "protobufjs": "^8.0.0",
+    "ws": "^8.16.0"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
+    "@types/protobufjs": "^6.0.0",
     "@types/ws": "^8.5.10",
     "typescript": "^5.3.3"
   }

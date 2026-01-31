@@ -512,34 +512,75 @@ model PortfolioSync {
 
 // Positions
 model Position {
-  id            String    @id @default(uuid())
-  userId        String
-  portfolioId   String?
-  credentialId  String?
-  instrumentId  String?
-  source        String    @default("MANUAL")
-  broker        String?
-  assetType     String
-  symbol        String
-  quantity      Float
-  avgCost       Float
-  currentPrice  Float?
-  currency      String
-  marketValue   Float?
-  unrealizedPnl Float?
-  lastSyncedAt  DateTime?
-  metadata      Json?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id               String    @id @default(uuid())
+  userId           String
+  portfolioId      String?
+  credentialId     String?
+  instrumentId     String?   @map("instrumentId")
+  source           String    @default("MANUAL")
+  broker           String?
+  assetType        String
+  symbol           String
+  name             String?   // Denormalized instrument name for display
+  quantity         Float
+  avgCost          Float
+  currentPrice     Float?
+  currency         String
+  marketValue      Float?
+  unrealizedPnl    Float?
+  // Today's P&L fields
+  previousClosePrice      Float?   @map("previous_close_price")
+  previousDayMarketValue  Float?   @map("previous_day_market_value")
+  previousDayUnrealizedPnl Float?   @map("previous_day_unrealized_pnl")
+  lastSnapshottedAt       DateTime? @map("last_snapshotted_at")
+  // FUTU-specific fields (for brokers that provide native today's P&L)
+  todayPlVal       Float?    @map("today_pl_val")
+  todayBuyQty      Float?    @map("today_buy_qty")
+  todayBuyVal      Float?    @map("today_buy_val")
+  todaySellQty     Float?    @map("today_sell_qty")
+  todaySellVal     Float?    @map("today_sell_val")
+  todayTrdVal      Float?    @map("today_trd_val")
+  lastSyncedAt     DateTime?
+  metadata         Json?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   portfolio  Portfolio?        @relation(fields: [portfolioId], references: [id])
   credential BrokerCredential? @relation(fields: [credentialId], references: [id])
 
+  snapshots  DailyPositionSnapshot[]
+
   @@index([userId, symbol])
   @@index([portfolioId])
-  @@index([instrumentId])
   @@map("positions")
+}
+
+// Daily position snapshots for Today's P&L calculation
+model DailyPositionSnapshot {
+  id            String    @id @default(uuid())
+  positionId    String
+  symbol        String
+  quantity      Float
+  avgCost       Float
+  closePrice    Float
+  marketValue   Float
+  unrealizedPnl Float
+  // Quote data at snapshot time
+  previousClose  Float?    @map("previous_close")
+  openPrice      Float?    @map("open_price")
+  highPrice      Float?    @map("high_price")
+  lowPrice       Float?    @map("low_price")
+  volume         Float?
+  date           DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+
+  position Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+
+  @@unique([positionId, date])
+  @@index([symbol, date(sort: Desc)])
+  @@index([date(sort: Desc)])
+  @@map("daily_position_snapshots")
 }
 
 // Orders
@@ -597,6 +638,21 @@ model CorrelationPair {
   @@unique([assetA, assetB, calculatedAt])
   @@index([assetA, calculatedAt(sort: Desc)])
   @@map("correlation_pairs")
+}
+
+// Exchange rates for currency conversion
+model ExchangeRate {
+  id          String   @id @default(cuid())
+  fromCurrency String   // USD, USDT, HKD, CNY, EUR, JPY, SGD, etc.
+  toCurrency   String   // USD as base currency
+  rate        Float    // Exchange rate: 1 toCurrency = X fromCurrency
+  source      String   // 'api', 'manual'
+  syncedAt    DateTime @default(now()) @updatedAt
+
+  @@unique([fromCurrency, toCurrency])
+  @@index([fromCurrency])
+  @@index([syncedAt(sort: Desc)])
+  @@map("exchange_rates")
 }
 
 // =====================================================
@@ -1103,4 +1159,24 @@ model AlertHistory {
   @@index([source, createdAt(sort: Desc)])
   @@index([severity, createdAt(sort: Desc)])
   @@map("alert_history")
+}
+
+// =====================================================
+// Data Source Providers (Market Data API Keys)
+// =====================================================
+
+// Market data providers (Polygon, Binance, etc.)
+model DataSourceProvider {
+  id           String   @id @default(uuid())
+  name         String   @unique // polygon, binance, yahoo_finance, alpha_vantage
+  displayName  String
+  type         String // stocks, crypto, forex, etf
+  authConfig   Json     // {apiKey: string, apiSecret?: string, endpoint?: string}
+  isActive     Boolean  @default(true)
+  rateLimitRpm Int?
+  metadata     Json?    // Tier info, supported features, etc
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("data_source_providers")
 }

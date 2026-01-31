@@ -1,8 +1,8 @@
 import { Controller, Post, Get, Delete, Body, Param, UseGuards, HttpCode, HttpStatus } from "@nestjs/common";
 import { CredentialService } from "./credential.service";
 import { CreateCredentialDto } from "./dto/credential.dto";
-import { JwtAuthGuard } from "./auth/jwt-auth.guard";
-import { CurrentUser } from "./auth/current-user.decorator";
+import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { CurrentUser } from "../auth/current-user.decorator";
 
 @Controller("credentials")
 @UseGuards(JwtAuthGuard)

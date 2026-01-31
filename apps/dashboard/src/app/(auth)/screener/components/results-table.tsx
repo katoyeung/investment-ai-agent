@@ -68,6 +68,13 @@ export default function ResultsTable({ results, total, loading }: ResultsTablePr
     return `${sign}${change.toFixed(2)}%`;
   };
 
+  const truncateName = (name: string, maxLength: number = 25) => {
+    if (!name || name.length <= maxLength) {
+      return name;
+    }
+    return name.substring(0, maxLength) + '...';
+  };
+
   return (
     <div className="flex-1 flex flex-col bg-gray-900 overflow-hidden">
       {/* Table */}
@@ -156,8 +163,11 @@ export default function ResultsTable({ results, total, loading }: ResultsTablePr
                   <td className="px-4 py-3 text-sm font-medium text-white">
                     {instrument.symbol}
                   </td>
-                  <td className="px-4 py-3 text-sm text-gray-300">
-                    {instrument.name}
+                  <td
+                    className="px-4 py-3 text-sm text-gray-300"
+                    title={instrument.name || undefined}
+                  >
+                    {truncateName(instrument.name || '')}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-400">
                     <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-800 text-gray-300">

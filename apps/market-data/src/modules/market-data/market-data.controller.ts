@@ -23,6 +23,7 @@ import {
   MonitoringListItem,
 } from './dto/monitoring-list.dto';
 import { SourceStats } from './dto/rate-limit.dto';
+import { MarketCapService } from './market-cap.service';
 
 @Controller('market-data')
 export class MarketDataController {
@@ -34,6 +35,7 @@ export class MarketDataController {
     private readonly dataAggregation: DataAggregationService,
     private readonly queueService: MarketDataQueueService,
     private readonly monitoring: MonitoringService,
+    private readonly marketCapService: MarketCapService,
   ) {}
 
   // ========== Existing Endpoints ==========
@@ -562,6 +564,50 @@ export class MarketDataController {
         averageLatency: parseFloat(avgLatency.toFixed(2)),
       },
       logs: logs.slice(0, 50), // Return up to 50 most recent logs
+    };
+  }
+
+  // ========== Market Cap Refresh Endpoints ==========
+
+  /**
+   * Update market cap for a single symbol
+   * Example: POST /api/market-data/v1/market-cap/NVDA
+   */
+  @Post('v1/market-cap/:symbol')
+  async updateMarketCap(@Param('symbol') symbol: string) {
+    const result = await this.marketCapService.updateMarketCap(symbol);
+    return {
+      success: result.success,
+      symbol,
+      marketCap: result.marketCap ? `$${(Number(result.marketCap) / 1e9).toFixed(0)}B` : null,
+      message: result.success ? `Market cap updated for ${symbol}` : `Failed to update market cap for ${symbol}`,
+    };
+  }
+
+  /**
+   * Update market caps for specific symbols
+   * Example: POST /api/market-data/v1/market-caps
+   * Body: { "symbols": ["NVDA", "AAPL", "MSFT"] }
+   */
+  @Post('v1/market-caps')
+  async updateSpecificMarketCaps(@Body() body: { symbols: string[] }) {
+    const results = await this.marketCapService.updateSpecificMarketCaps(body.symbols);
+    return {
+      ...results,
+      message: `Updated ${results.updated} market caps, ${results.failed} failed`,
+    };
+  }
+
+  /**
+   * Update market caps for all active STOCK instruments
+   * Example: POST /api/market-data/v1/market-caps/all
+   */
+  @Post('v1/market-caps/all')
+  async updateAllMarketCaps() {
+    const results = await this.marketCapService.updateAllMarketCaps();
+    return {
+      ...results,
+      message: `Updated ${results.updated} market caps, ${results.failed} failed out of ${results.total} total`,
     };
   }
 }

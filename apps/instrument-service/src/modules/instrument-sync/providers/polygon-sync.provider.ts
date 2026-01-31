@@ -4,6 +4,7 @@ import {
   InstrumentSyncProvider,
   RawInstrument,
   InstrumentData,
+  ProviderConfig,
 } from '../interfaces/sync-provider.interface';
 
 interface PolygonTicker {
@@ -65,6 +66,12 @@ export class PolygonSyncProvider implements InstrumentSyncProvider {
     this.apiKey = this.configService.get<string>('POLYGON_API_KEY', '');
   }
 
+  setConfig(config: ProviderConfig): void {
+    if (config.apiKey) {
+      this.apiKey = config.apiKey;
+    }
+  }
+
   validateConfig(): boolean {
     if (!this.apiKey) {
       this.logger.warn('POLYGON_API_KEY not configured');
@@ -85,25 +92,31 @@ export class PolygonSyncProvider implements InstrumentSyncProvider {
 
     // Free tier is 5 requests/minute, so we need to be careful
     let pageCount = 0;
-    const maxPages = 5; // Limit to prevent hitting rate limits
+    const maxPages = 1; // Limit to 1 page for now (1000 instruments) to avoid fetch issues
 
     while (nextUrl && pageCount < maxPages) {
-      const response = await fetch(`${this.baseUrl}${nextUrl}`);
-      if (!response.ok) {
-        throw new Error(`Polygon API error: ${response.statusText}`);
-      }
+      try {
+        const response = await fetch(`${this.baseUrl}${nextUrl}`);
+        if (!response.ok) {
+          throw new Error(`Polygon API error: ${response.statusText}`);
+        }
 
-      const data = await response.json() as PolygonResponse;
-      allInstruments.push(...data.results);
+        const data = await response.json() as PolygonResponse;
+        allInstruments.push(...data.results);
 
-      this.logger.log(`Fetched page ${pageCount + 1}: ${data.results.length} instruments`);
+        this.logger.log(`Fetched page ${pageCount + 1}: ${data.results.length} instruments`);
 
-      nextUrl = data.next_url ? `${data.next_url}&apiKey=${this.apiKey}` : null;
-      pageCount++;
+        nextUrl = data.next_url ? `${data.next_url}&apiKey=${this.apiKey}` : null;
+        pageCount++;
 
-      // Rate limit delay - Polygon free tier is 5 req/min
-      if (nextUrl) {
-        await this.delay(12000); // 12 seconds between requests
+        // Rate limit delay - Polygon free tier is 5 req/min
+        if (nextUrl && pageCount < maxPages) {
+          this.logger.log(`Waiting 12 seconds before fetching page ${pageCount + 1}...`);
+          await this.delay(12000); // 12 seconds between requests
+        }
+      } catch (error) {
+        this.logger.error(`Failed to fetch page ${pageCount + 1}: ${(error as Error).message}`);
+        throw error;
       }
     }
 
@@ -119,18 +132,10 @@ export class PolygonSyncProvider implements InstrumentSyncProvider {
       return null;
     }
 
-    // Filter for common US exchanges
-    const validExchanges = ['NASDAQ', 'NYSE', 'AMEX'];
-    const exchangeMap: Record<string, string> = {
-      'nasdaq': 'NASDAQ',
-      'nyse': 'NYSE',
-      'amex': 'AMEX',
-      'tsx': 'TSX',
-    };
-
-    // Determine exchange from market or use a default
-    const market = ticker.market?.toLowerCase() || 'nasdaq';
-    const exchange = exchangeMap[market] || market.toUpperCase();
+    // Polygon API's market field is the market type (stocks, crypto, fx), NOT the exchange
+    // For stocks, we'll use a generic US_STOCKS exchange since Polygon free tier
+    // doesn't provide specific exchange (NASDAQ, NYSE, AMEX) information
+    const exchange = ticker.market?.toLowerCase() === 'stocks' ? 'US_STOCKS' : (ticker.market || 'UNKNOWN').toUpperCase();
 
     // Determine type
     let type: 'STOCK' | 'ETF' | 'INDEX' = 'STOCK';

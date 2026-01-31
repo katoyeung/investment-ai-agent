@@ -1,13 +1,13 @@
-import { Module } from "@nestjs/common";
+import { Module, forwardRef } from "@nestjs/common";
 import { SyncController } from "./sync.controller";
-import { SyncService } from "./sync.service";
 import { PrismaModule } from "@investment-ai/database";
 import { CredentialModule } from "../credential/credential.module";
+import { BrokerSyncModule } from "../broker-sync/broker-sync.module";
 
 @Module({
-  imports: [PrismaModule, CredentialModule],
+  imports: [PrismaModule, CredentialModule, forwardRef(() => BrokerSyncModule)],
   controllers: [SyncController],
-  providers: [SyncService],
-  exports: [SyncService],
+  providers: [],
+  exports: [],
 })
 export class SyncModule {}

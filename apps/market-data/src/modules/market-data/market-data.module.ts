@@ -13,6 +13,7 @@ import { DataUpdateScheduler } from './data-update.scheduler';
 import { MarketDataProcessor } from './market-data-queue.processor';
 import { MarketDataQueueService } from './market-data-queue.service';
 import { MonitoringService } from './monitoring.service';
+import { MarketCapService } from './market-cap.service';
 
 @Module({
   imports: [
@@ -34,7 +35,8 @@ import { MonitoringService } from './monitoring.service';
     MarketDataProcessor,
     MarketDataQueueService,
     MonitoringService,
+    MarketCapService,
   ],
-  exports: [MarketDataService, MarketDataCacheService, DataAggregationService, MarketDataQueueService, MonitoringService],
+  exports: [MarketDataService, MarketDataCacheService, DataAggregationService, MarketDataQueueService, MonitoringService, MarketCapService],
 })
 export class MarketDataModule {}

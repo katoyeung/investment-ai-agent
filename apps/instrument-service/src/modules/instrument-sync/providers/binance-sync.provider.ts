@@ -4,6 +4,7 @@ import {
   InstrumentSyncProvider,
   RawInstrument,
   InstrumentData,
+  ProviderConfig,
 } from '../interfaces/sync-provider.interface';
 
 interface BinanceSymbolInfo {
@@ -31,6 +32,11 @@ export class BinanceSyncProvider implements InstrumentSyncProvider {
   private readonly baseUrl = 'https://api.binance.com';
 
   constructor(private readonly configService: ConfigService) {}
+
+  setConfig(config: ProviderConfig): void {
+    // Binance public API doesn't require key, but we may need it for future features
+    // Store config if needed
+  }
 
   validateConfig(): boolean {
     return true; // Binance public API doesn't require key

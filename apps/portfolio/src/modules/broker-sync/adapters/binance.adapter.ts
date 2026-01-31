@@ -32,15 +32,37 @@ export class BinanceAdapter implements BrokerAdapter {
 
       this.logger.log(`Fetched ${positions.length} positions from Binance`);
 
-      // Map to standard format
-      return positions.map((p) => ({
-        symbol: p.symbol,
-        quantity: p.quantity,
-        avgCost: p.avgCost || 0,
-        currentPrice: undefined, // Will fetch from market data
-        currency: 'USDT',
-        assetType: (p.assetType === 'FUTURE' ? 'CRYPTO' : 'CRYPTO') as any,
-      }));
+      // Map to standard format with proper symbol/name handling for staked assets
+      return positions.map((p) => {
+        // For staked/locked assets (Earn products), use underlying asset for symbol
+        // e.g., LDETHUSDT -> symbol: ETHUSDT, name: LDETHUSDT
+        let symbol = p.symbol;
+        let name: string | undefined;
+
+        if (p.metadata?.isEarnProduct && p.metadata?.originalAsset && p.metadata?.underlyingAsset) {
+          // Extract quote asset (USDT, USDC, BNB, etc.)
+          const quoteMatch = p.symbol.match(/([A-Z]+)$/);
+          const quoteAsset = quoteMatch ? quoteMatch[1] : 'USDT';
+
+          // Symbol = underlying asset + quote (for market data lookup)
+          symbol = `${p.metadata.underlyingAsset}${quoteAsset}`;
+          // Name = original asset + quote (for display, shows it's staked)
+          name = `${p.metadata.originalAsset}${quoteAsset}`;
+
+          this.logger.debug(`Earn product: ${name} -> symbol: ${symbol}`);
+        }
+
+        return {
+          symbol,
+          name,
+          quantity: p.quantity,
+          avgCost: p.avgCost || 0,
+          currentPrice: undefined, // Will fetch from market data
+          currency: 'USDT',
+          assetType: (p.assetType === 'FUTURE' ? 'CRYPTO' : 'CRYPTO') as any,
+          metadata: p.metadata, // Preserve original metadata
+        };
+      });
     } finally {
       // Disconnect connector
       if (this.connector) {

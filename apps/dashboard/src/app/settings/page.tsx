@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Header } from "@/components/Header";
-import { Settings, Users, Brain, Database, ChevronRight } from "lucide-react";
+import { Settings, Users, Brain, Database, Key, ChevronRight } from "lucide-react";
 
 const settingsSections = [
   {
@@ -25,6 +25,13 @@ const settingsSections = [
     href: "/settings/brokers",
     icon: Users,
     color: "green",
+  },
+  {
+    title: "Data Sources",
+    description: "Manage data provider API keys (Polygon, Binance) and sync instrument data",
+    href: "/settings/data-sources",
+    icon: Key,
+    color: "cyan",
   },
   {
     title: "Database",
@@ -57,6 +64,13 @@ const colorStyles = {
     iconText: "text-green-600 dark:text-green-400",
     border: "border-green-200 dark:border-green-800",
     hoverBorder: "hover:border-green-300 dark:hover:border-green-700",
+  },
+  cyan: {
+    bg: "bg-cyan-50 dark:bg-cyan-950/30",
+    iconBg: "bg-cyan-100 dark:bg-cyan-900/50",
+    iconText: "text-cyan-600 dark:text-cyan-400",
+    border: "border-cyan-200 dark:border-cyan-800",
+    hoverBorder: "hover:border-cyan-300 dark:hover:border-cyan-700",
   },
   orange: {
     bg: "bg-orange-50 dark:bg-orange-950/30",

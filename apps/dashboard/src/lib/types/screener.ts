@@ -31,14 +31,19 @@ export interface ScreenerFilter {
 export interface Instrument {
   id: string;
   symbol: string;
-  name: string;
+  name: string | null;
   type: string;
   exchange: string;
   currentPrice?: number;
   priceChangePercent?: number;
+  priceChange24h?: number;
+  volume24h?: number;
   marketCap?: number;
   sector?: string;
   industry?: string;
+  bidPrice?: number;
+  askPrice?: number;
+  lastUpdate?: Date;
 }
 
 export interface ScreenerPreset {
@@ -48,11 +53,12 @@ export interface ScreenerPreset {
 }
 
 export const SCREENER_PRESETS: ScreenerPreset[] = [
-  { key: 'oversold', name: 'Oversold', filters: { rsi: { lt: 30 } } },
-  { key: 'overbought', name: 'Overbought', filters: { rsi: { gt: 70 } } },
-  { key: 'trending_up', name: 'Trending Up', filters: { priceChangePercent: { gt: 2 } } },
-  { key: 'trending_down', name: 'Trending Down', filters: { priceChangePercent: { lt: -2 } } },
-  { key: 'high_volatility', name: 'High Volatility', filters: { priceChangePercent: { gt: 3 } } },
+  { key: 'us_stocks', name: 'US Stocks', filters: { type: ['STOCK'], exchange: ['NASDAQ', 'NYSE'] } },
+  { key: 'tech_stocks', name: 'Tech Stocks', filters: { type: ['STOCK'], sector: ['Technology'] } },
+  { key: 'crypto', name: 'Crypto', filters: { type: ['CRYPTO'] } },
+  { key: 'etfs', name: 'ETFs', filters: { type: ['ETF'] } },
+  { key: 'large_cap', name: 'Large Cap', filters: { marketCap: { gt: 10_000_000_000 } } },
+  { key: 'mega_cap', name: 'Mega Cap', filters: { marketCap: { gt: 200_000_000_000 } } },
 ];
 
 export const ASSET_TYPES = [

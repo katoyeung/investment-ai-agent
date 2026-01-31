@@ -5,6 +5,7 @@ import { InstrumentSyncProvider, SyncResult } from './interfaces/sync-provider.i
 import { BinanceSyncProvider } from './providers/binance-sync.provider';
 import { PolygonSyncProvider } from './providers/polygon-sync.provider';
 import { ForexSyncProvider } from './providers/forex-sync.provider';
+import { DataSourceProvidersService } from '../data-source-providers/data-source-providers.service';
 
 @Injectable()
 export class InstrumentSyncService {
@@ -16,6 +17,7 @@ export class InstrumentSyncService {
     private readonly binanceProvider: BinanceSyncProvider,
     private readonly polygonProvider: PolygonSyncProvider,
     private readonly forexProvider: ForexSyncProvider,
+    private readonly dataSourceProvidersService: DataSourceProvidersService,
   ) {
     // Register all providers
     this.providers.set('binance', binanceProvider);
@@ -75,9 +77,32 @@ export class InstrumentSyncService {
     try {
       this.logger.log(`Starting sync for provider: ${provider.name}`);
 
+      // Load API key from database
+      const providerConfig = await this.dataSourceProvidersService.getProviderConfig(provider.name);
+
+      if (!providerConfig) {
+        throw new Error(`Provider ${provider.name} not found in database. Please add it first.`);
+      }
+
+      if (!providerConfig.isActive) {
+        this.logger.warn(`Provider ${provider.name} is not active. Skipping.`);
+        return {
+          provider: provider.name,
+          status: 'failed',
+          created: 0,
+          updated: 0,
+          skipped: 0,
+          errors: ['Provider is not active'],
+          duration: 0,
+        };
+      }
+
+      // Update provider config with API key from database
+      provider.setConfig(providerConfig);
+
       // Validate provider config
       if (!provider.validateConfig()) {
-        throw new Error(`Provider ${provider.name} configuration is invalid`);
+        throw new Error(`Provider ${provider.name} configuration is invalid (missing API key)`);
       }
 
       // Fetch instruments from provider

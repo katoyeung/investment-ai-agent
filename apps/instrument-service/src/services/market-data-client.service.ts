@@ -36,7 +36,7 @@ export class MarketDataClientService implements OnModuleInit, OnModuleDestroy {
   private connect() {
     const marketDataUrl = this.configService.get<string>(
       'MARKET_DATA_URL',
-      'http://localhost:3006',
+      'http://localhost:3002',
     );
     const path = '/ws/market';
 

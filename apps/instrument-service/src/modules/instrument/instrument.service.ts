@@ -158,6 +158,62 @@ export class InstrumentsService {
     });
   }
 
+  async getSectorStats(): Promise<{ total: number; withSector: number }> {
+    const total = await this.prisma.instrument.count({
+      where: { type: 'STOCK' }
+    });
+
+    const withSector = await this.prisma.instrument.count({
+      where: {
+        type: 'STOCK',
+        sector: { not: null }
+      }
+    });
+
+    return { total, withSector };
+  }
+
+  async fetchSectors(): Promise<{ message: string; started: boolean }> {
+    // Check if there are any active providers
+    const providers = await this.prisma.dataSourceProvider.findMany({
+      where: {
+        isActive: true,
+        name: { in: ['finnhub', 'fmp', 'polygon'] },
+      }
+    });
+
+    // Filter providers that have API keys
+    const providersWithKeys = providers.filter(p => {
+      const authConfig = p.authConfig as any;
+      return authConfig?.apiKey;
+    });
+
+    if (providersWithKeys.length === 0) {
+      throw new Error('No active data providers with API keys found. Please add at least one provider (Finnhub, FMP, or Polygon) in Settings > Data Sources.');
+    }
+
+    // This will be executed in the background
+    // We'll use the smart seeder that uses ALL providers concurrently
+    const { exec } = require('child_process');
+
+    // Start the fetch process in background
+    const scriptPath = `${process.cwd()}/../sector-data-seeder.js`;
+    exec(`node ${scriptPath}`, {
+      cwd: process.cwd().replace('/apps/instrument-service', ''),
+      detached: true,
+      stdio: 'ignore',
+    });
+
+    // Calculate estimated time based on providers
+    const hasFinnhub = providersWithKeys.some(p => p.name === 'finnhub');
+    const estimatedMinutes = hasFinnhub ? '~5-10' : '~30-60';
+
+    return {
+      message: `Sector data fetching started in background using ${providersWithKeys.length} provider(s). Estimated time: ${estimatedMinutes} minutes.`,
+      started: true,
+    };
+  }
+
   private mapToInstrument(data: any): Instrument {
     return {
       id: data.id,

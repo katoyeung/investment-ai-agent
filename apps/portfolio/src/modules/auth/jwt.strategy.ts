@@ -10,15 +10,19 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
     private configService: ConfigService,
     private prisma: PrismaService,
   ) {
+    const secret = configService.get<string>("JWT_SECRET", "dev-secret-key");
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>("JWT_SECRET", "dev-secret-key"),
+      secretOrKey: secret,
     });
   }
 
   async validate(payload: any) {
+    console.log('[JWT Strategy] Validating payload:', JSON.stringify(payload));
+
     if (!payload.sub) {
+      console.log('[JWT Strategy] ❌ Missing subject');
       throw new UnauthorizedException("Invalid JWT payload: missing subject");
     }
 
@@ -32,8 +36,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
     });
 
     if (!user) {
+      console.log('[JWT Strategy] ❌ User not found:', payload.sub);
       throw new UnauthorizedException("User not found");
     }
+
+    console.log('[JWT Strategy] ✅ User validated:', user.email);
 
     // Return user object which will be attached to request.user
     return {

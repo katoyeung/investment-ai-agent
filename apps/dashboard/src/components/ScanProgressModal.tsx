@@ -20,6 +20,8 @@ interface ScanProgressModalProps {
   onComplete?: (ideasGenerated: number) => void;
   onError?: (error: string) => void;
   onClose: () => void;
+  onCancel?: () => void;  // New callback for cancel button
+  allowBackground?: boolean;  // New prop to indicate modal can close while scan continues
 }
 
 export function ScanProgressModal({
@@ -28,6 +30,8 @@ export function ScanProgressModal({
   onComplete,
   onError,
   onClose,
+  onCancel,
+  allowBackground = true,
 }: ScanProgressModalProps) {
   const [currentStep, setCurrentStep] = useState<ProgressStep | null>(null);
   const [steps, setSteps] = useState<ProgressStep[]>([]);
@@ -40,22 +44,25 @@ export function ScanProgressModal({
   const startTimeRef = useRef<number>(Date.now());
 
   useEffect(() => {
-    if (!isOpen || !jobId) return;
+    // Keep polling if we have a jobId, even if modal is closed (for background mode)
+    if (!jobId) return;
 
     const ANALYSIS_API_URL =
       process.env.NEXT_PUBLIC_ANALYSIS_API_URL || "http://localhost:3003/api";
 
-    // Reset state for new job
-    startTimeRef.current = Date.now();
-    setCurrentStep({
-      step: 0,
-      total: 5,
-      message: "Initializing scan...",
-      status: "running",
-    });
-    setSteps([]);
-    setIsComplete(false);
-    setError(null);
+    // Only reset state when modal is open (avoid resetting state when polling in background)
+    if (isOpen) {
+      startTimeRef.current = Date.now();
+      setCurrentStep({
+        step: 0,
+        total: 5,
+        message: "Initializing scan...",
+        status: "running",
+      });
+      setSteps([]);
+      setIsComplete(false);
+      setError(null);
+    }
 
     // Poll for job status
     const pollJobStatus = async () => {
@@ -99,10 +106,12 @@ export function ScanProgressModal({
 
           onComplete?.(result.ideasGenerated || 0);
 
-          // Auto-close after 3 seconds
-          setTimeout(() => {
-            onClose();
-          }, 3000);
+          // Auto-close after 3 seconds (only if modal is open)
+          if (isOpen) {
+            setTimeout(() => {
+              onClose();
+            }, 3000);
+          }
 
           // Stop polling
           if (pollIntervalRef.current) {
@@ -115,10 +124,12 @@ export function ScanProgressModal({
           setError(errorMsg);
           onError?.(errorMsg);
 
-          // Auto-close on error after 5 seconds
-          setTimeout(() => {
-            onClose();
-          }, 5000);
+          // Auto-close on error after 5 seconds (only if modal is open)
+          if (isOpen) {
+            setTimeout(() => {
+              onClose();
+            }, 5000);
+          }
 
           // Stop polling
           if (pollIntervalRef.current) {
@@ -144,7 +155,7 @@ export function ScanProgressModal({
         pollIntervalRef.current = null;
       }
     };
-  }, [isOpen, jobId]);
+  }, [jobId, isOpen]);  // Changed from [isOpen, jobId] to [jobId, isOpen] - jobId is primary trigger
 
   // Reset state when modal closes
   useEffect(() => {
@@ -185,8 +196,8 @@ export function ScanProgressModal({
           </div>
           <button
             onClick={onClose}
-            disabled={!isComplete && !error}
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300"
+            title={isComplete || error ? "Close" : "Run in background (scan continues)"}
           >
             <X className="h-5 w-5" />
           </button>
@@ -258,6 +269,14 @@ export function ScanProgressModal({
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-500">
                 {currentStep?.details || "This may take a moment for LLM analysis"}
               </p>
+              {onCancel && (
+                <button
+                  onClick={onCancel}
+                  className="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/40"
+                >
+                  Stop Scan
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -266,13 +285,20 @@ export function ScanProgressModal({
         <div className="border-t border-slate-200 px-6 py-4 dark:border-slate-800">
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
             <span>Job ID: {jobId?.slice(0, 8)}...</span>
-            <span>
-              {isComplete
-                ? "Complete"
-                : error
-                ? "Failed"
-                : "In progress..."}
-            </span>
+            <div className="flex items-center gap-2">
+              <span>
+                {isComplete
+                  ? "Complete"
+                  : error
+                  ? "Failed"
+                  : "In progress..."}
+              </span>
+              {!isComplete && !error && allowBackground && (
+                <span className="text-blue-600 dark:text-blue-400">
+                  • Runs in background if closed
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>

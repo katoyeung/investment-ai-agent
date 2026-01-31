@@ -79,6 +79,12 @@ export interface ScreenerResult {
     marketCap?: number;
     sector?: string;
     industry?: string;
+    priceChange24h?: number;
+    volume24h?: number;
+    bidPrice?: number;
+    askPrice?: number;
+    lastUpdate?: Date;
+    isStale?: boolean;
   }>;
   total: number;
   timestamp: Date;

@@ -31,9 +31,17 @@ export interface SyncResult {
   duration: number;
 }
 
+export interface ProviderConfig {
+  apiKey?: string | null;
+  apiSecret?: string | null;
+  endpoint?: string | null;
+  isActive: boolean;
+}
+
 export interface InstrumentSyncProvider {
   name: string;
   fetchInstruments(): Promise<RawInstrument[]>;
   transform(instrument: RawInstrument): Promise<InstrumentData | null>;
   validateConfig(): boolean;
+  setConfig(config: ProviderConfig): void;
 }

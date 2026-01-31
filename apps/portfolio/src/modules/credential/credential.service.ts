@@ -18,6 +18,7 @@ interface DecryptedCredentials {
   apiSecret: string;
   passphrase?: string;
   isTestnet: boolean;
+  additionalConfig?: any;
 }
 
 @Injectable()
@@ -47,15 +48,34 @@ export class CredentialService {
     // Note: Multiple credentials per broker are now allowed
     // Users can add multiple Binance accounts with different names
 
-    // Encrypt sensitive data
-    const encryptedKey = this.encrypt(dto.apiKey);
-    const encryptedSecret = this.encrypt(dto.apiSecret);
+    let apiKeyEncrypted: string;
+    let apiSecretEncrypted: string;
+    const additionalConfig: any = {};
 
-    // Prepare additional config (like passphrase for OKX/Bitget)
-    const additionalConfig: AdditionalConfig = {};
-    if (dto.passphrase) {
-      const encryptedPassphrase = this.encrypt(dto.passphrase);
-      additionalConfig.passphraseEncrypted = JSON.stringify(encryptedPassphrase);
+    // Handle FUTU broker differently - uses additionalConfig instead of API keys
+    if (dto.broker === BrokerType.FUTU) {
+      // For Futu, we don't use API keys, so store placeholder values
+      const placeholderKey = this.encrypt("FUTU_OPEND");
+      const placeholderSecret = this.encrypt("FUTU_OPEND");
+      apiKeyEncrypted = JSON.stringify(placeholderKey);
+      apiSecretEncrypted = JSON.stringify(placeholderSecret);
+
+      // Store Futu-specific config
+      if (dto.additionalConfig) {
+        additionalConfig.futu = dto.additionalConfig;
+      }
+    } else {
+      // For other brokers, encrypt API key and secret
+      const encryptedKey = this.encrypt(dto.apiKey!);
+      const encryptedSecret = this.encrypt(dto.apiSecret!);
+      apiKeyEncrypted = JSON.stringify(encryptedKey);
+      apiSecretEncrypted = JSON.stringify(encryptedSecret);
+
+      // Prepare additional config (like passphrase for OKX/Bitget)
+      if (dto.passphrase) {
+        const encryptedPassphrase = this.encrypt(dto.passphrase);
+        additionalConfig.passphraseEncrypted = JSON.stringify(encryptedPassphrase);
+      }
     }
 
     // Create credential record
@@ -64,9 +84,9 @@ export class CredentialService {
         userId,
         brokerId: brokerProvider.id,
         name: dto.name, // Optional name to identify the account
-        apiKeyEncrypted: JSON.stringify(encryptedKey),
-        apiSecretEncrypted: JSON.stringify(encryptedSecret),
-        additionalConfig: Object.keys(additionalConfig).length > 0 ? (additionalConfig as any) : undefined,
+        apiKeyEncrypted,
+        apiSecretEncrypted,
+        additionalConfig: Object.keys(additionalConfig).length > 0 ? additionalConfig : undefined,
         isTestnet: dto.isTestnet ?? false,
       },
       include: {
@@ -80,7 +100,7 @@ export class CredentialService {
       name: credential.name, // Include name in response
       isActive: credential.isActive,
       isTestnet: credential.isTestnet,
-      maskedKey: this.maskApiKey(dto.apiKey),
+      maskedKey: dto.broker === BrokerType.FUTU ? "OpenD" : this.maskApiKey(dto.apiKey || "****"),
       createdAt: credential.createdAt,
     };
   }
@@ -179,12 +199,19 @@ export class CredentialService {
       isTestnet: credential.isTestnet,
     };
 
-    // Decrypt passphrase if exists (for OKX, Bitget)
+    // Handle additional config
     if (credential.additionalConfig && typeof credential.additionalConfig === "object") {
-      const config = credential.additionalConfig as AdditionalConfig | null;
-      if (config?.passphraseEncrypted) {
+      const config = credential.additionalConfig;
+
+      // Decrypt passphrase if exists (for OKX, Bitget)
+      if (config.passphraseEncrypted) {
         const encryptedPassphrase: EncryptedData = JSON.parse(config.passphraseEncrypted);
         result.passphrase = this.decrypt(encryptedPassphrase);
+      }
+
+      // Add Futu additional config
+      if (config.futu) {
+        result.additionalConfig = config.futu;
       }
     }
 
@@ -210,13 +237,18 @@ export class CredentialService {
       const encryptedKey: EncryptedData = JSON.parse(cred.apiKeyEncrypted);
       const apiKey = this.decrypt(encryptedKey);
 
+      // For FUTU, show "OpenD" instead of masked API key
+      const maskedKey = cred.broker.name.toLowerCase() === 'futu'
+        ? "OpenD"
+        : this.maskApiKey(apiKey);
+
       return {
         id: cred.id,
         broker: cred.broker.name,
         name: cred.name, // Include name in response
         isActive: cred.isActive,
         isTestnet: cred.isTestnet,
-        maskedKey: this.maskApiKey(apiKey),
+        maskedKey,
         createdAt: cred.createdAt,
       };
     });

@@ -93,6 +93,9 @@ export class PositionResponseDto {
   @ApiProperty()
   symbol: string;
 
+  @ApiPropertyOptional()
+  name?: string;
+
   @ApiProperty()
   quantity: number;
 
@@ -110,6 +113,16 @@ export class PositionResponseDto {
 
   @ApiPropertyOptional()
   unrealizedPnl?: number;
+
+  // Today's P&L fields
+  @ApiPropertyOptional()
+  todayPnl?: number;
+
+  @ApiPropertyOptional()
+  todayPnlPercent?: number;
+
+  @ApiPropertyOptional()
+  previousClosePrice?: number;
 
   @ApiProperty()
   assetType: AssetType;

@@ -40,3 +40,30 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Screener Price Flash Animations */
+@keyframes flash-up {
+  0% {
+    background-color: rgba(34, 197, 94, 0.2);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes flash-down {
+  0% {
+    background-color: rgba(239, 68, 68, 0.2);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.flash-up {
+  animation: flash-up 0.3s ease-out;
+}
+
+.flash-down {
+  animation: flash-down 0.3s ease-out;
+}

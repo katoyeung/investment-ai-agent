@@ -1,4 +1,4 @@
-import { IsString, IsEnum, IsOptional, IsBoolean } from "class-validator";
+import { IsString, IsEnum, IsOptional, IsBoolean, ValidateIf } from "class-validator";
 
 export enum BrokerType {
   BINANCE = "BINANCE",
@@ -17,12 +17,6 @@ export class CreateCredentialDto {
   @IsString()
   name?: string; // Optional name to identify the account (e.g., "Binance Main", "Binance Sub-account 1")
 
-  @IsString()
-  apiKey: string;
-
-  @IsString()
-  apiSecret: string;
-
   @IsOptional()
   @IsString()
   passphrase?: string; // For OKX, Bitget
@@ -30,6 +24,25 @@ export class CreateCredentialDto {
   @IsOptional()
   @IsBoolean()
   isTestnet?: boolean;
+
+  // API Key/Secret are optional for FUTU (uses additionalConfig instead)
+  @ValidateIf((o) => o.broker !== BrokerType.FUTU)
+  @IsString()
+  apiKey?: string;
+
+  @ValidateIf((o) => o.broker !== BrokerType.FUTU)
+  @IsString()
+  apiSecret?: string;
+
+  // Additional configuration for brokers like FUTU
+  @IsOptional()
+  additionalConfig?: {
+    host?: string;
+    port?: number;
+    markets?: number[];
+    trdEnv?: number;
+    [key: string]: any;
+  };
 }
 
 export class CredentialResponseDto {
