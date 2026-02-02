@@ -7,7 +7,7 @@ import { PortfolioSyncSettings } from "@/components/PortfolioSyncSettings";
 import { MultiPortfolioSelect } from "@/components/MultiPortfolioSelect";
 import { CurrencySelector } from "@/components/CurrencySelector";
 import { useExchangeRates } from "@/hooks/useExchangeRates";
-import { Settings, Filter, ChevronDown, Check, ChevronUp, Wallet, Trash2, Edit2, MoreVertical } from "lucide-react";
+import { Settings, Filter, ChevronDown, Check, ChevronUp, Wallet, Trash2, Edit2, MoreVertical, CheckCircle, XCircle } from "lucide-react";
 
 // Currency symbols mapping
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -208,6 +208,8 @@ export default function PortfolioPage() {
   const [positionToEdit, setPositionToEdit] = useState<Position | null>(null);
   const [newPortfolioName, setNewPortfolioName] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<'idle' | 'success' | 'error'>('idle');
+  const [syncMessage, setSyncMessage] = useState<string>('');
   const [quotes, setQuotes] = useState<Map<string, Quote>>(new Map());
 
   // Exchange rates for currency conversion
@@ -668,15 +670,21 @@ export default function PortfolioPage() {
   async function triggerSync() {
     // Support syncing multiple portfolios
     if (selectedPortfolioIds.length === 0) {
-      alert("Please select at least one portfolio to sync");
+      setSyncFeedback('error');
+      setSyncMessage('Please select at least one portfolio to sync');
+      setTimeout(() => setSyncFeedback('idle'), 3000);
       return;
     }
 
     setSyncing(true);
+    setSyncFeedback('idle');
     try {
       const token = getAccessToken();
       if (!token) {
-        alert("Please log in to sync portfolios");
+        setSyncFeedback('error');
+        setSyncMessage('Please log in to sync portfolios');
+        setTimeout(() => setSyncFeedback('idle'), 3000);
+        setSyncing(false);
         return;
       }
 
@@ -713,15 +721,23 @@ export default function PortfolioPage() {
 
       // Show result message
       if (failureCount === 0) {
-        alert(`${successCount} portfolio${successCount > 1 ? 's' : ''} synced successfully!`);
+        setSyncFeedback('success');
+        setSyncMessage(`${successCount} portfolio${successCount > 1 ? 's' : ''} synced`);
       } else if (successCount === 0) {
-        alert(`Failed to sync ${failureCount} portfolio${failureCount > 1 ? 's' : ''}`);
+        setSyncFeedback('error');
+        setSyncMessage(`Failed to sync ${failureCount} portfolio${failureCount > 1 ? 's' : ''}`);
       } else {
-        alert(`Synced ${successCount} portfolio${successCount > 1 ? 's' : ''} successfully, ${failureCount} failed`);
+        setSyncFeedback('error');
+        setSyncMessage(`${successCount} synced, ${failureCount} failed`);
       }
+
+      // Reset status after 3 seconds
+      setTimeout(() => setSyncFeedback('idle'), 3000);
     } catch (error) {
       console.error("Failed to sync portfolios:", error);
-      alert("Failed to sync portfolios. Please try again.");
+      setSyncFeedback('error');
+      setSyncMessage('Failed to sync portfolios');
+      setTimeout(() => setSyncFeedback('idle'), 3000);
     } finally {
       setSyncing(false);
     }
@@ -1047,15 +1063,35 @@ export default function PortfolioPage() {
           <button
             onClick={triggerSync}
             disabled={syncing || selectedPortfolioIds.length === 0}
-            className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`flex items-center gap-2 rounded-lg border px-4 py-2 transition-all ${
+              syncFeedback === 'success'
+                ? 'border-green-500 bg-green-50 text-green-700 dark:border-green-600 dark:bg-green-900/20 dark:text-green-400'
+                : syncFeedback === 'error'
+                ? 'border-red-500 bg-red-50 text-red-700 dark:border-red-600 dark:bg-red-900/20 dark:text-red-400'
+                : 'border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
+            } disabled:opacity-50 disabled:cursor-not-allowed`}
             title={selectedPortfolioIds.length === 0
               ? "Select a portfolio to sync"
+              : syncFeedback === 'success'
+              ? syncMessage
+              : syncFeedback === 'error'
+              ? syncMessage
               : `Sync ${selectedPortfolioIds.length} portfolio${selectedPortfolioIds.length > 1 ? 's' : ''} with broker`}
           >
             {syncing ? (
               <>
-                <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                 Syncing...
+              </>
+            ) : syncFeedback === 'success' ? (
+              <>
+                <CheckCircle className="w-4 h-4" />
+                {syncMessage || 'Synced!'}
+              </>
+            ) : syncFeedback === 'error' ? (
+              <>
+                <XCircle className="w-4 h-4" />
+                {syncMessage || 'Failed'}
               </>
             ) : (
               <>
