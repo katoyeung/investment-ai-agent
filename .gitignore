@@ -109,3 +109,6 @@ Thumbs.db
 *.sh
 !start-dev.sh
 !stop-dev.sh
+
+# Development scripts folder
+scripts/dev/
