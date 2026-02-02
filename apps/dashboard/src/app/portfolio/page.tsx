@@ -137,6 +137,8 @@ interface PortfolioSummary {
   totalPnL: number;
   totalPnLPercent: number;
   positionCount: number;
+  todayPnl?: number;
+  todayPnlPercent?: number;
 }
 
 interface WalletOverview {
@@ -402,19 +404,29 @@ export default function PortfolioPage() {
     let totalPnL = 0;
     let totalPnLPercent = 0;
     let positionCount = 0;
+    let totalTodayPnl = 0;
+    let totalInvestedValue = 0; // Total invested value for today's P&L calculation
 
     portfolios.forEach((portfolio) => {
       portfolio.positions.forEach((position) => {
         const marketValue = position.marketValue || 0;
         const pnl = position.unrealizedPnl || 0;
+        const todayPnl = position.todayPnl || 0;
         const currency = position.currency || 'USD';
 
         // Convert to selected currency
         const convertedValue = convert(marketValue, currency);
         const convertedPnL = convert(pnl, currency);
+        const convertedTodayPnl = convert(todayPnl, currency);
 
         totalValue += convertedValue;
         totalPnL += convertedPnL;
+        totalTodayPnl += convertedTodayPnl;
+
+        // Calculate invested value (marketValue - unrealizedPnL)
+        const investedValue = marketValue - pnl;
+        totalInvestedValue += convert(investedValue, currency);
+
         positionCount++;
       });
     });
@@ -422,11 +434,16 @@ export default function PortfolioPage() {
     // Calculate overall P&L percentage
     totalPnLPercent = totalValue > 0 ? (totalPnL / (totalValue - totalPnL)) * 100 : 0;
 
+    // Calculate today's P&L percentage based on invested value
+    const todayPnlPercent = totalInvestedValue > 0 ? (totalTodayPnl / totalInvestedValue) * 100 : 0;
+
     setSummary({
       totalValue,
       totalPnL,
       totalPnLPercent,
       positionCount,
+      todayPnl: totalTodayPnl,
+      todayPnlPercent,
     });
   }
 
@@ -1119,7 +1136,7 @@ export default function PortfolioPage() {
       )}
 
       {summary && selectedPortfolioIds.length > 0 && (
-        <div className="mb-8 grid gap-4 md:grid-cols-4">
+        <div className="mb-8 grid gap-4 md:grid-cols-5">
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-sm text-slate-600 dark:text-slate-400">Total Value ({selectedCurrency})</p>
             <p className="text-2xl font-bold text-slate-900 dark:text-white">
@@ -1131,6 +1148,17 @@ export default function PortfolioPage() {
             <p className={"text-2xl font-bold " + (summary.totalPnL >= 0 ? "text-green-600" : "text-red-600")}>
               {summary.totalPnL >= 0 ? "+" : ""}{getCurrencySymbol(selectedCurrency)}{summary.totalPnL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-sm text-slate-600 dark:text-slate-400">Daily P&L ({selectedCurrency})</p>
+            <p className={"text-2xl font-bold " + ((summary.todayPnl || 0) >= 0 ? "text-green-600" : "text-red-600")}>
+              {(summary.todayPnl || 0) >= 0 ? "+" : ""}{getCurrencySymbol(selectedCurrency)}{(summary.todayPnl || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+            {summary.todayPnlPercent !== undefined && (
+              <p className={"text-sm mt-1 " + (summary.todayPnlPercent >= 0 ? "text-green-600" : "text-red-600")}>
+                {summary.todayPnlPercent >= 0 ? "+" : ""}{summary.todayPnlPercent.toFixed(2)}%
+              </p>
+            )}
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-sm text-slate-600 dark:text-slate-400">Return</p>
