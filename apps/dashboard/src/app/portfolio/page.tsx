@@ -810,7 +810,7 @@ export default function PortfolioPage() {
   };
 
   const toggleSelectAll = () => {
-    const allPositions = getAllPositions();
+    const allPositions = getAllPositions;
     if (allPositions.length === 0) return;
     const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(allPositions)));
 
@@ -835,7 +835,7 @@ export default function PortfolioPage() {
   };
 
   const isAllSelected = () => {
-    const allPositions = getAllPositions();
+    const allPositions = getAllPositions;
     if (allPositions.length === 0) return false;
     const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(allPositions)));
     if (filteredPositions.length === 0) return false;
@@ -843,7 +843,7 @@ export default function PortfolioPage() {
   };
 
   const isSomeSelected = () => {
-    const allPositions = getAllPositions();
+    const allPositions = getAllPositions;
     if (allPositions.length === 0) return false;
     const filteredPositions = getPaginatedPositions(getSortedPositions(getFilteredPositions(allPositions)));
     return filteredPositions.some(p => selectedPositions.has(p.id));
@@ -1114,7 +1114,7 @@ export default function PortfolioPage() {
                       </div>
                     </label>
                     {hideSmallAssets && (() => {
-                      const hiddenCount = getAllPositions().filter(p => {
+                      const hiddenCount = getAllPositions.filter(p => {
                         const quote = quotes.get(p.symbol);
                         const currentPrice = quote?.price || p.currentPrice;
                         const marketValue = currentPrice ? p.quantity * currentPrice : p.marketValue;
@@ -1233,12 +1233,12 @@ export default function PortfolioPage() {
             <div className="flex items-center gap-4">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
                 {selectedPortfolioIds.length === 1
-                  ? `${selectedPortfolios[0].name} - ${getAllPositions().some(p => p.source === "BROKER_SYNC") ? "Synced" : "Manual"}`
-                  : `${selectedPortfolioIds.length} Portfolios - ${getAllPositions().some(p => p.source === "BROKER_SYNC") ? "Synced" : "Manual"}`
+                  ? `${selectedPortfolios[0].name} - ${getAllPositions.some(p => p.source === "BROKER_SYNC") ? "Synced" : "Manual"}`
+                  : `${selectedPortfolioIds.length} Portfolios - ${getAllPositions.some(p => p.source === "BROKER_SYNC") ? "Synced" : "Manual"}`
                 }
               </h2>
               {hideSmallAssets && (() => {
-                const hiddenCount = getAllPositions().filter(p => {
+                const hiddenCount = getAllPositions.filter(p => {
                   const quote = quotes.get(p.symbol);
                   const currentPrice = quote?.price || p.currentPrice;
                   const marketValue = currentPrice ? p.quantity * currentPrice : p.marketValue;
@@ -1252,7 +1252,7 @@ export default function PortfolioPage() {
               })()}
             </div>
             <span className="text-sm text-slate-500 dark:text-slate-400">
-              {getFilteredPositions(getAllPositions()).length} position{getFilteredPositions(getAllPositions()).length !== 1 ? "s" : ""}
+              {getFilteredPositions(getAllPositions).length} position{getFilteredPositions(getAllPositions).length !== 1 ? "s" : ""}
             </span>
           </div>
           <div className="overflow-x-auto">
@@ -1368,7 +1368,7 @@ export default function PortfolioPage() {
               </thead>
               <tbody key={`sort-${sortField}-${sortOrder}`} className="divide-y divide-slate-200 dark:divide-slate-800">
                 {(() => {
-                  const allPositions = getAllPositions();
+                  const allPositions = getAllPositions;
                   const filteredPositions = getFilteredPositions(allPositions);
                   const sortedPositions = getSortedPositions(filteredPositions);
                   const paginatedPositions = getPaginatedPositions(sortedPositions);
@@ -1492,11 +1492,11 @@ export default function PortfolioPage() {
                   );
                   });
                 })()}
-                {getFilteredPositions(getAllPositions()).length === 0 && (
+                {getFilteredPositions(getAllPositions).length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-slate-500 dark:text-slate-400">
                       {hideSmallAssets
-                        ? `No positions with market value ≥ $1. ${getAllPositions().length > 0 ? 'Uncheck "Hide assets &lt; $1" to see all positions.' : ''}`
+                        ? `No positions with market value ≥ $1. ${getAllPositions.length > 0 ? 'Uncheck "Hide assets &lt; $1" to see all positions.' : ''}`
                         : 'No positions yet. Click "Add Position" to get started.'}
                     </td>
                   </tr>
@@ -1506,8 +1506,8 @@ export default function PortfolioPage() {
           </div>
 
           {/* Pagination */}
-          {getFilteredPositions(getAllPositions()).length > ITEMS_PER_PAGE && (() => {
-            const filteredPositions = getFilteredPositions(getAllPositions());
+          {getFilteredPositions(getAllPositions).length > ITEMS_PER_PAGE && (() => {
+            const filteredPositions = getFilteredPositions(getAllPositions);
             const totalPages = getTotalPages(filteredPositions);
             let startPage = 1;
             let endPage = totalPages;
