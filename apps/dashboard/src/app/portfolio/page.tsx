@@ -1136,7 +1136,7 @@ export default function PortfolioPage() {
       )}
 
       {summary && selectedPortfolioIds.length > 0 && (
-        <div className="mb-8 grid gap-4 md:grid-cols-5">
+        <div className="mb-8 grid gap-4 md:grid-cols-4">
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-sm text-slate-600 dark:text-slate-400">Total Value ({selectedCurrency})</p>
             <p className="text-2xl font-bold text-slate-900 dark:text-white">
@@ -1147,6 +1147,9 @@ export default function PortfolioPage() {
             <p className="text-sm text-slate-600 dark:text-slate-400">Total P&L ({selectedCurrency})</p>
             <p className={"text-2xl font-bold " + (summary.totalPnL >= 0 ? "text-green-600" : "text-red-600")}>
               {summary.totalPnL >= 0 ? "+" : ""}{getCurrencySymbol(selectedCurrency)}{summary.totalPnL.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+            <p className={"text-sm mt-1 " + (summary.totalPnLPercent >= 0 ? "text-green-600" : "text-red-600")}>
+              {summary.totalPnLPercent >= 0 ? "+" : ""}{summary.totalPnLPercent.toFixed(2)}%
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -1159,12 +1162,6 @@ export default function PortfolioPage() {
                 {summary.todayPnlPercent >= 0 ? "+" : ""}{summary.todayPnlPercent.toFixed(2)}%
               </p>
             )}
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-sm text-slate-600 dark:text-slate-400">Return</p>
-            <p className={"text-2xl font-bold " + (summary.totalPnLPercent >= 0 ? "text-green-600" : "text-red-600")}>
-              {summary.totalPnLPercent >= 0 ? "+" : ""}{summary.totalPnLPercent.toFixed(2)}%
-            </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <p className="text-sm text-slate-600 dark:text-slate-400">Positions</p>
