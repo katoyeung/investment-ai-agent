@@ -649,41 +649,62 @@ export default function PortfolioPage() {
   }
 
   async function triggerSync() {
-    // Only allow sync for single portfolio selection
-    if (selectedPortfolioIds.length !== 1) {
-      alert("Please select a single portfolio to sync");
+    // Support syncing multiple portfolios
+    if (selectedPortfolioIds.length === 0) {
+      alert("Please select at least one portfolio to sync");
       return;
     }
-
-    const portfolioId = selectedPortfolioIds[0];
 
     setSyncing(true);
     try {
       const token = getAccessToken();
       if (!token) {
-        alert("Please log in to sync portfolio");
+        alert("Please log in to sync portfolios");
         return;
       }
 
-      const res = await fetch(`${PORTFOLIO_API}/portfolios/${portfolioId}/sync`, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Authorization": `Bearer ${token}`,
-        },
+      // Sync all selected portfolios in parallel
+      const syncPromises = selectedPortfolioIds.map(async (portfolioId) => {
+        try {
+          const res = await fetch(`${PORTFOLIO_API}/portfolios/${portfolioId}/sync`, {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Authorization": `Bearer ${token}`,
+            },
+          });
+
+          if (res.ok) {
+            return { portfolioId, success: true };
+          } else {
+            const error = await res.json();
+            return { portfolioId, success: false, error: error.message || 'Unknown error' };
+          }
+        } catch (error) {
+          return { portfolioId, success: false, error: 'Network error' };
+        }
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        await fetchSelectedPortfolios([portfolioId]);
-        alert(data.message || "Portfolio synced successfully!");
+      const results = await Promise.all(syncPromises);
+
+      // Count successes and failures
+      const successCount = results.filter(r => r.success).length;
+      const failureCount = results.filter(r => !r.success).length;
+
+      // Refresh all portfolios
+      await fetchSelectedPortfolios(selectedPortfolioIds);
+
+      // Show result message
+      if (failureCount === 0) {
+        alert(`${successCount} portfolio${successCount > 1 ? 's' : ''} synced successfully!`);
+      } else if (successCount === 0) {
+        alert(`Failed to sync ${failureCount} portfolio${failureCount > 1 ? 's' : ''}`);
       } else {
-        const error = await res.json();
-        alert(`Sync failed: ${error.message || 'Unknown error'}`);
+        alert(`Synced ${successCount} portfolio${successCount > 1 ? 's' : ''} successfully, ${failureCount} failed`);
       }
     } catch (error) {
-      console.error("Failed to sync portfolio:", error);
-      alert("Failed to sync portfolio. Please try again.");
+      console.error("Failed to sync portfolios:", error);
+      alert("Failed to sync portfolios. Please try again.");
     } finally {
       setSyncing(false);
     }
@@ -1009,7 +1030,9 @@ export default function PortfolioPage() {
             onClick={triggerSync}
             disabled={syncing || selectedPortfolioIds.length === 0}
             className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white disabled:opacity-50 disabled:cursor-not-allowed"
-            title={selectedPortfolioIds.length === 0 ? "Select a portfolio to sync" : "Sync portfolio with broker"}
+            title={selectedPortfolioIds.length === 0
+              ? "Select a portfolio to sync"
+              : `Sync ${selectedPortfolioIds.length} portfolio${selectedPortfolioIds.length > 1 ? 's' : ''} with broker`}
           >
             {syncing ? (
               <>
@@ -1017,7 +1040,14 @@ export default function PortfolioPage() {
                 Syncing...
               </>
             ) : (
-              "Sync"
+              <>
+                Sync
+                {selectedPortfolioIds.length > 1 && (
+                  <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
+                    {selectedPortfolioIds.length}
+                  </span>
+                )}
+              </>
             )}
           </button>
           {selectedPortfolioIds.length === 1 && (
