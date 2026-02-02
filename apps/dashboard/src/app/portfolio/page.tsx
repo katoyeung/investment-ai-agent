@@ -888,7 +888,8 @@ export default function PortfolioPage() {
   };
 
   // Flatten positions from all selected portfolios and add portfolio name
-  const getAllPositions = (): Position[] => {
+  // Memoize to avoid repeated calculations (called 17x per render!)
+  const getAllPositions = useMemo((): Position[] => {
     const allPositions: Position[] = [];
 
     selectedPortfolios.forEach((portfolio) => {
@@ -902,7 +903,7 @@ export default function PortfolioPage() {
     });
 
     return allPositions;
-  };
+  }, [selectedPortfolios]);
 
   // Filter positions based on market value
   const getFilteredPositions = (positions: Position[]): Position[] => {
