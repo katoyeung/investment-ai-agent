@@ -1,33 +1,50 @@
-# Investment AI Agent - Documentation
+# Investment AI Agent Documentation
 
-## Quick Links
+Complete documentation for the Investment AI Agent platform.
 
-- [Quick Reference](QUICK-REFERENCE.md) - Get started quickly
-- [Data Sources](DATA-SOURCES.md) - Available market data providers
-- [Development Guide](README.dev.md) - Development setup guide
+## Quick Start
 
-## Architecture
+- [Host Setup](HOST-SETUP.md) - Initial environment configuration
+- [Quick Reference](QUICK-REFERENCE.md) - API endpoints and commands
+- [Dev Setup](README.dev.md) - Development environment guide
 
-- [Deterministic Analysis System](DETERMINISTIC-ANALYSIS-SYSTEM.md) - How the analysis engine works
-- [Enterprise Market Data Platform](ENTERPRISE-MARKET-DATA-PLATFORM.md) - Market data architecture
-- [Project Restructure Summary](PROJECT-RESTRUCTURE-SUMMARY.md) - Recent changes and organization
+## Core Systems
 
-## Deployment & Monitoring
+### Data & Analysis
+- [Data Sources](DATA-SOURCES.md) - Market data providers and connectors
+- [Deterministic Analysis System](DETERMINISTIC-ANALYSIS-SYSTEM.md) - AI analysis architecture
+- [Enterprise Market Data Platform](ENTERPRISE-MARKET-DATA-PLATFORM.md) - Multi-source data aggregation
+- [Monitoring](MONITORING-QUICK-REFERENCE.md) - System monitoring and alerts
 
-- [Host Setup Guide](HOST-SETUP.md) - Deployment and hosting
-- [Monitoring Quick Reference](MONITORING-QUICK-REFERENCE.md) - System monitoring
+### Services
+- [Content Service](services/content-service/) - News, SEC filings, earnings, embeddings
+- [Futu Broker Integration](FUTU-BROKER-INTEGRATION-PLAN.md) - HK broker sync
+- [Portfolio Sync](FUTU-PORTFOLIO-SYNC-PLAN.md) - Multi-portfolio management
 
-## Portfolio Analysis
+## Guides
 
-- [Your Portfolio Analysis](YOUR-PORTFOLIO-ANALYSIS.md) - Example portfolio analysis
+- [Instrument Management](guides/INSTRUMENT-MANAGEMENT.md) - Managing trading instruments
+- [Earnings Transcripts](guides/EARNINGS-TRANSCRIPT-SETUP.md) - Earnings call data setup
+- [Screener Testing](guides/SCREENER-TEST-GUIDE.md) - Testing stock screener
+- [Your Portfolio Analysis](YOUR-PORTFOLIO-ANALYSIS.md) - Portfolio analytics
 
-## Archived Documentation
+## Setup & Configuration
 
-Historical implementation notes and troubleshooting guides have been archived in the `archive/` directory:
-- Implementation reports and test results
-- Troubleshooting guides and fix documentation
-- Service setup and verification reports
+- [Data Source Configuration](setup/DATA-SOURCE-CONFIGURATION.md) - Configuring data providers
+- [Data Source Providers](setup/DATA-SOURCE-PROVIDERS.md) - Provider setup guide
+- [PGVector Setup](setup/PGVECTOR-SETUP.md) - Vector database configuration
+- [Database Migrations](database/MIGRATION-WORKFLOW.md) - Database schema changes
+
+## Features
+
+- [Screener Display Design](SCREENER-DISPLAY-DESIGN.md) - Stock screener UI
+- [Today's P&L Scheduler](TODAY_PNL_SCHEDULER_GUIDE.md) - Daily P&L calculations
+- [Project Restructure](PROJECT-RESTRUCTURE-SUMMARY.md) - Architecture changes
+
+## Archive
+
+Historical documentation and deprecated features are in the [archive/](archive/) folder.
 
 ---
 
-**Last Updated:** 2026-01-27
+**Last Updated:** 2025-02-02

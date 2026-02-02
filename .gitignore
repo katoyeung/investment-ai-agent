@@ -100,3 +100,12 @@ test/**/*.d.ts.map
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Claude Code
+.claude/
+
+# Temporary development scripts (root level)
+*.js
+*.sh
+!start-dev.sh
+!stop-dev.sh
