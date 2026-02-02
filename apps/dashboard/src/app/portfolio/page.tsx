@@ -650,14 +650,21 @@ export default function PortfolioPage() {
 
   async function triggerSync() {
     // Only allow sync for single portfolio selection
-    if (selectedPortfolioIds.length !== 1) return;
+    if (selectedPortfolioIds.length !== 1) {
+      alert("Please select a single portfolio to sync");
+      return;
+    }
 
     const portfolioId = selectedPortfolioIds[0];
 
     setSyncing(true);
     try {
       const token = getAccessToken();
-      if (!token) return;
+      if (!token) {
+        alert("Please log in to sync portfolio");
+        return;
+      }
+
       const res = await fetch(`${PORTFOLIO_API}/portfolios/${portfolioId}/sync`, {
         method: "POST",
         credentials: "include",
@@ -667,10 +674,16 @@ export default function PortfolioPage() {
       });
 
       if (res.ok) {
+        const data = await res.json();
         await fetchSelectedPortfolios([portfolioId]);
+        alert(data.message || "Portfolio synced successfully!");
+      } else {
+        const error = await res.json();
+        alert(`Sync failed: ${error.message || 'Unknown error'}`);
       }
     } catch (error) {
       console.error("Failed to sync portfolio:", error);
+      alert("Failed to sync portfolio. Please try again.");
     } finally {
       setSyncing(false);
     }
@@ -994,10 +1007,18 @@ export default function PortfolioPage() {
           )}
           <button
             onClick={triggerSync}
-            disabled={syncing}
-            className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white disabled:opacity-50"
+            disabled={syncing || selectedPortfolioIds.length === 0}
+            className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+            title={selectedPortfolioIds.length === 0 ? "Select a portfolio to sync" : "Sync portfolio with broker"}
           >
-            {syncing ? "Syncing..." : "Sync"}
+            {syncing ? (
+              <>
+                <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                Syncing...
+              </>
+            ) : (
+              "Sync"
+            )}
           </button>
           {selectedPortfolioIds.length === 1 && (
             <button
@@ -1630,7 +1651,7 @@ function AddPositionModal({ portfolioId, onClose, onAdded }: {
   const [searching, setSearching] = useState(false);
   const [notFound, setNotFound] = useState(false);
 
-  const INSTRUMENT_API = process.env.NEXT_PUBLIC_INSTRUMENT_API_URL || "http://localhost:3010/api/v1";
+  const INSTRUMENT_API = process.env.NEXT_PUBLIC_INSTRUMENT_API_URL || "http://localhost:3009/api/v1";
 
   async function searchInstruments(query: string) {
     if (!query.trim()) {
