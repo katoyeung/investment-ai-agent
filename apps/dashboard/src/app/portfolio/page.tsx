@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { Header } from "@/components/Header";
 import { getAccessToken } from "@/lib/api/auth";
 import { PortfolioSyncSettings } from "@/components/PortfolioSyncSettings";
